@@ -12,6 +12,6 @@
     "sourceMap": true,
     "declaration": false
   },
-  "include": ["appServer.ts", "api/**/*.ts", "server/**/*.ts", "shared/money.ts"],
+  "include": ["appServer.ts", "server/**/*.ts", "shared/money.ts"],
   "exclude": ["server/test/**"]
 }

@@ -11,7 +11,7 @@ const ALLOWED_DOTENV = /^\.env\.(example|sample|template)$/i;
 function forbidReason(rel) {
   const norm = rel.replace(/\\/g, '/');
   const base = path.basename(norm);
-  if (base === '.env') return 'Root `.env` must never be committed. Use `.env.example` + Railway/Vercel secrets.';
+  if (base === '.env') return 'Root `.env` must never be committed. Use `.env.example` + Railway/Docker secrets.';
   if (base.startsWith('.env.') && !ALLOWED_DOTENV.test(base)) {
     return `Env file \`${base}\` must never be committed (use platform env vars).`;
   }
