@@ -23,7 +23,7 @@ export const AIInsightCard: React.FC<AIInsightCardProps> = ({ setActiveTab }) =>
         category: highBudget.category
       };
     }
-    if (healthMetrics.savingsRate < 0.1) {
+    if (new Decimal(healthMetrics.savingsRate || '0').lt(0.1)) {
       return {
         text: "Your savings rate is lower than usual this month. Try to identify non-essential subscriptions you can pause.",
         category: "Savings"

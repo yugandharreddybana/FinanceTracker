@@ -12,7 +12,7 @@
     "jsx": "react-jsx",
     "strict": true,
     "allowImportingTsExtensions": true,
-    "types": ["vite/client", "vite-plugin-pwa/client"],
+    "types": ["vite/client", "vite-plugin-pwa/client", "node"],
     "paths": {
       "@/*": ["./*"]
     }

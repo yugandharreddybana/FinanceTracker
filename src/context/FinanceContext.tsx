@@ -81,11 +81,11 @@ interface FinanceContextType {
   }>;
   monthlyTrends: { month: string; [key: string]: number | string }[];
   healthMetricsByCurrency: Record<string, {
-    savingsRate: number;
-    debtRatio: number;
-    emergencyFund: number;
-    budgetAdherence: number;
-    overallScore: number;
+    savingsRate: string;
+    debtRatio: string;
+    emergencyFund: string;
+    budgetAdherence: string;
+    overallScore: string;
   }>;
   customCategories: { name: string; color: string; icon: string }[];
   addCategory: (category: { name: string; color: string; icon: string }) => void;
@@ -993,7 +993,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [transactions]);
 
   const healthMetricsByCurrency = React.useMemo(() => {
-    const result: Record<string, { savingsRate: number; debtRatio: number; emergencyFund: number; budgetAdherence: number; overallScore: number }> = {};
+    const result: Record<string, { savingsRate: string; debtRatio: string; emergencyFund: string; budgetAdherence: string; overallScore: string }> = {};
     const currencies: string[] = Array.from(new Set(transactions.map(t => t.currency || 'INR')));
     const now = new Date();
     const thisMonth = now.getMonth();
@@ -1038,11 +1038,11 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
         .toDecimalPlaces(0, Decimal.ROUND_HALF_EVEN);
 
       result[curr] = {
-        savingsRate: Decimal.max(new Decimal(0), savingsRate).toNumber(),
-        debtRatio: debtRatio.toNumber(),
-        emergencyFund: emergencyFundScore.toNumber(),
-        budgetAdherence: budgetAdherence.toNumber(),
-        overallScore: overallScore.toNumber(),
+        savingsRate: Decimal.max(new Decimal(0), savingsRate).toFixed(4),
+        debtRatio: debtRatio.toFixed(4),
+        emergencyFund: emergencyFundScore.toFixed(4),
+        budgetAdherence: budgetAdherence.toFixed(4),
+        overallScore: overallScore.toFixed(4),
       };
     });
 
@@ -1144,7 +1144,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
         status: 'confirmed',
         aiTag: resolveDemoAiTag(userProfile.email, 'Savings Transfer'),
         account: account.name,
-        confidence: '1.00',
+        confidence: 1,
         savingsGoalId: goalId
       });
 
@@ -1433,7 +1433,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       const newTx = await financeApi.createTransaction({
         ...transaction,
         status: transaction.status || 'confirmed',
-        confidence: '1.00',
+        confidence: 1,
         aiTag: transaction.aiTag || resolveDemoAiTag(userProfile.email, 'Manual Entry')
       });
       setTransactions(prev => [newTx, ...prev]);
@@ -1808,7 +1808,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [transactions]);
 
   const confirmCategory = useCallback((id: string, category: string) => {
-    setTransactions(prev => prev.map(t => t.id === id ? { ...t, category, confidence: '1.00' } : t));
+    setTransactions(prev => prev.map(t => t.id === id ? { ...t, category, confidence: 1 } : t));
     setSuggestions(prev => {
       const next = { ...prev };
       delete next[id];
@@ -1823,7 +1823,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const deleteCategory = useCallback((name: string) => {
     setCustomCategories(prev => prev.filter(c => c.name !== name));
-    setTransactions(prev => prev.map(t => t.category === name ? { ...t, category: 'Uncategorized', confidence: '0.50' } : t));
+    setTransactions(prev => prev.map(t => t.category === name ? { ...t, category: 'Uncategorized', confidence: 0.5 } : t));
     addLog('DELETE', `Deleted category: ${name}`, 'Category', name);
   }, [addLog, setCustomCategories, setTransactions]);
 

@@ -13,12 +13,18 @@ interface HealthScorePageProps {
 export const HealthScorePage: React.FC<HealthScorePageProps> = ({ onNavigate }) => {
   const { healthMetricsByCurrency, transactions } = useFinance();
   const metrics = healthMetricsByCurrency['INR'] || Object.values(healthMetricsByCurrency)[0] || {
-    savingsRate: 0,
-    debtRatio: 0,
-    emergencyFund: 0,
-    budgetAdherence: 0,
-    overallScore: 0
+    savingsRate: '0',
+    debtRatio: '0',
+    emergencyFund: '0',
+    budgetAdherence: '0',
+    overallScore: '0'
   };
+
+  const savingsRate = new Decimal(metrics.savingsRate || '0');
+  const debtRatio = new Decimal(metrics.debtRatio || '0');
+  const emergencyFund = new Decimal(metrics.emergencyFund || '0');
+  const budgetAdherence = new Decimal(metrics.budgetAdherence || '0');
+  const overallScore = new Decimal(metrics.overallScore || '0');
 
   const now = new Date();
   const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -36,10 +42,10 @@ export const HealthScorePage: React.FC<HealthScorePageProps> = ({ onNavigate }) 
     : null;
 
   const VITALS = [
-    { label: 'Savings Rate', value: metrics.savingsRate, icon: Activity, color: '#7C6EFA', text: `${Math.round(metrics.savingsRate * 100)}% of income saved` },
-    { label: 'Debt-to-Income', value: metrics.debtRatio, icon: Shield, color: '#22D3A5', text: `${Math.round(metrics.debtRatio * 100)}% ratio`, inverse: true },
-    { label: 'Emergency Fund', value: metrics.emergencyFund, icon: Wallet, color: '#F59E0B', text: `${Math.round(metrics.emergencyFund * 6)} months covered` },
-    { label: 'Budget Adherence', value: metrics.budgetAdherence, icon: PieChart, color: '#F43F5E', text: `${Math.round(metrics.budgetAdherence * 100)}% on budget` },
+    { label: 'Savings Rate', value: savingsRate.toFixed(2), icon: Activity, color: '#7C6EFA', text: `${savingsRate.mul(100).toFixed(0)}% of income saved` },
+    { label: 'Debt-to-Income', value: debtRatio.toFixed(2), icon: Shield, color: '#22D3A5', text: `${debtRatio.mul(100).toFixed(0)}% ratio`, inverse: true },
+    { label: 'Emergency Fund', value: emergencyFund.toFixed(2), icon: Wallet, color: '#F59E0B', text: `${emergencyFund.mul(6).toFixed(0)} months covered` },
+    { label: 'Budget Adherence', value: budgetAdherence.toFixed(2), icon: PieChart, color: '#F43F5E', text: `${budgetAdherence.mul(100).toFixed(0)}% on budget` },
   ];
 
   const getScoreText = (score: number) => {
@@ -84,7 +90,7 @@ export const HealthScorePage: React.FC<HealthScorePageProps> = ({ onNavigate }) 
               strokeWidth="12"
               strokeDasharray={2 * Math.PI * 120}
               initial={{ strokeDashoffset: 2 * Math.PI * 120 }}
-              animate={{ strokeDashoffset: 2 * Math.PI * 120 * (1 - metrics.overallScore / 100) }}
+              animate={{ strokeDashoffset: 2 * Math.PI * 120 * (1 - overallScore.div(100).toNumber()) }}
               transition={{ duration: 2, ease: "easeOut" }}
               strokeLinecap="round"
             />
@@ -102,14 +108,14 @@ export const HealthScorePage: React.FC<HealthScorePageProps> = ({ onNavigate }) 
               animate={{ opacity: 1, scale: 1 }}
               className="text-8xl font-bold font-mono tracking-tighter"
             >
-              {metrics.overallScore}
+              {overallScore.toFixed(2)}
             </motion.span>
-            <span className="text-xl font-bold text-accent uppercase tracking-widest">{getScoreText(metrics.overallScore)}</span>
+            <span className="text-xl font-bold text-accent uppercase tracking-widest">{getScoreText(overallScore.toNumber())}</span>
           </div>
         </div>
         
         <p className="max-w-md text-white/60 leading-relaxed">
-          {metrics.overallScore >= 75 
+          {overallScore.gte(75) 
             ? "Your financial health is strong. Keep maintaining your savings rate to reach your long-term goals."
             : "There are opportunities to improve your financial health. Focus on reducing debt and building an emergency fund."}
         </p>
@@ -132,12 +138,12 @@ export const HealthScorePage: React.FC<HealthScorePageProps> = ({ onNavigate }) 
                     cx="48" cy="48" r="40" className="fill-none" 
                     stroke={v.color} strokeWidth="6" 
                     strokeDasharray={2 * Math.PI * 40}
-                    strokeDashoffset={2 * Math.PI * 40 * (1 - v.value)}
+                    strokeDashoffset={2 * Math.PI * 40 * (1 - new Decimal(v.value || '0').toNumber())}
                     strokeLinecap="round"
                   />
                 </svg>
                 <div className="absolute inset-0 flex items-center justify-center font-mono font-bold">
-                  {Math.round(v.value * 100)}%
+                  {Math.round(new Decimal(v.value || '0').toNumber() * 100)}%
                 </div>
               </div>
               

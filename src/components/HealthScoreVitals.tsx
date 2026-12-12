@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Activity, Shield, Wallet, PieChart, ChevronDown } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useFinance } from '../context/FinanceContext';
+import { Decimal } from '../../shared/money';
 
 export const HealthScoreVitals: React.FC = () => {
   const { healthMetricsByCurrency } = useFinance();
@@ -9,18 +10,24 @@ export const HealthScoreVitals: React.FC = () => {
   const [selectedCurrency, setSelectedCurrency] = useState(currencies[0] || 'INR');
   
   const healthMetrics = healthMetricsByCurrency[selectedCurrency] || {
-    savingsRate: 0,
-    debtRatio: 0,
-    emergencyFund: 0,
-    budgetAdherence: 0,
-    overallScore: 0
+    savingsRate: '0',
+    debtRatio: '0',
+    emergencyFund: '0',
+    budgetAdherence: '0',
+    overallScore: '0'
   };
 
+  const savingsRate = new Decimal(healthMetrics.savingsRate || '0');
+  const debtRatio = new Decimal(healthMetrics.debtRatio || '0');
+  const emergencyFund = new Decimal(healthMetrics.emergencyFund || '0');
+  const budgetAdherence = new Decimal(healthMetrics.budgetAdherence || '0');
+  const overallScore = new Decimal(healthMetrics.overallScore || '0');
+
   const metrics = [
-    { label: 'Savings Rate', value: healthMetrics.savingsRate, icon: Activity, color: '#7C6EFA' },
-    { label: 'Debt Ratio', value: healthMetrics.debtRatio, icon: Shield, color: '#22D3A5', inverse: true },
-    { label: 'Emergency Fund', value: healthMetrics.emergencyFund, icon: Wallet, color: '#FFB800' },
-    { label: 'Budget Adherence', value: healthMetrics.budgetAdherence, icon: PieChart, color: '#FF4E00' },
+    { label: 'Savings Rate', value: savingsRate.toFixed(2), icon: Activity, color: '#7C6EFA' },
+    { label: 'Debt Ratio', value: debtRatio.toFixed(2), icon: Shield, color: '#22D3A5', inverse: true },
+    { label: 'Emergency Fund', value: emergencyFund.toFixed(2), icon: Wallet, color: '#FFB800' },
+    { label: 'Budget Adherence', value: budgetAdherence.toFixed(2), icon: PieChart, color: '#FF4E00' },
   ];
 
   const getStatus = (score: number) => {
@@ -29,7 +36,7 @@ export const HealthScoreVitals: React.FC = () => {
     return { label: 'CONCERNING', color: 'text-negative bg-negative/10 border-negative/20' };
   };
 
-  const status = getStatus(healthMetrics.overallScore);
+  const status = getStatus(overallScore.toNumber());
 
   return (
     <div className="glass-card p-8 flex flex-col h-full group">
@@ -64,7 +71,7 @@ export const HealthScoreVitals: React.FC = () => {
       <div className="grid grid-cols-2 gap-x-8 gap-y-10 flex-1">
         {metrics.map((metric, i) => {
           const Icon = metric.icon;
-          const displayValue = Math.round(metric.value * 100);
+          const displayValue = Math.round(Number(metric.value) * 100);
           
           return (
             <motion.div 
@@ -99,7 +106,7 @@ export const HealthScoreVitals: React.FC = () => {
                     strokeWidth="8"
                     strokeDasharray={2 * Math.PI * 34}
                     initial={{ strokeDashoffset: 2 * Math.PI * 34 }}
-                    animate={{ strokeDashoffset: 2 * Math.PI * 34 * (1 - (metric.inverse ? 1 - metric.value : metric.value)) }}
+                    animate={{ strokeDashoffset: 2 * Math.PI * 34 * (1 - (metric.inverse ? 1 - Number(metric.value) : Number(metric.value))) }}
                     transition={{ duration: 2, ease: "easeOut", delay: 0.5 + i * 0.1 }}
                     strokeLinecap="round"
                     style={{ filter: `drop-shadow(0 0 8px ${metric.color}40)` }}

@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import Decimal from 'decimal.js';
 import { formatMoney } from './money';
 
 export function cn(...inputs: ClassValue[]) {
@@ -52,15 +53,15 @@ export function getInitials(name: string): string {
 
 /** Matches `Dashboard` monthly headline currency: prefer INR when that bucket is active, else first active currency. */
 export function resolveDashboardChartCurrency(
-  netWorthByCurrency: Record<string, { assets: number; liabilities: number; income: number; expenses: number }>
+  netWorthByCurrency: Record<string, { assets: string; liabilities: string; income: string; expenses: string }>
 ): string {
   const currencies = Object.keys(netWorthByCurrency || {});
   const displayCurrencies = currencies.filter(
     (c) =>
-      (netWorthByCurrency[c]?.assets ?? 0) > 0 ||
-      (netWorthByCurrency[c]?.liabilities ?? 0) > 0 ||
-      (netWorthByCurrency[c]?.income ?? 0) > 0 ||
-      (netWorthByCurrency[c]?.expenses ?? 0) > 0
+      new Decimal(netWorthByCurrency[c]?.assets || '0').gt(0) ||
+      new Decimal(netWorthByCurrency[c]?.liabilities || '0').gt(0) ||
+      new Decimal(netWorthByCurrency[c]?.income || '0').gt(0) ||
+      new Decimal(netWorthByCurrency[c]?.expenses || '0').gt(0)
   );
   const finalList = displayCurrencies.length > 0 ? displayCurrencies : ['INR'];
   return finalList.includes('INR') ? 'INR' : finalList[0] || 'INR';
@@ -98,7 +99,7 @@ export function readStoredDashboardLens(): DashboardDisplayLens | null {
 
 export function defaultDashboardDisplayLens(
   prefCurrency: string,
-  netWorthByCurrency: Record<string, { assets: number; liabilities: number; income: number; expenses: number }>
+  netWorthByCurrency: Record<string, { assets: string; liabilities: string; income: string; expenses: string }>
 ): DashboardDisplayLens {
   const p = (prefCurrency || '').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
   if (p === 'INR' || p === 'EUR') return p;
