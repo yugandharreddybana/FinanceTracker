@@ -1,1 +1,1 @@
-Minimal landing page: logo + sign in only; remove all pricing/tier/billing system
+Redesign home and login pages as simple financial brain UI

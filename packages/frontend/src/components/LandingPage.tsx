@@ -3,20 +3,20 @@ import { Brain, ArrowRight } from 'lucide-react';
 
 export function LandingPage() {
   return (
-    <div data-testid="page-landing" className="min-h-screen bg-slate-50 flex flex-col items-center justify-center text-slate-900">
+    <div data-testid="page-landing" className="min-h-screen bg-[#0a0a0a] flex flex-col items-center justify-center text-white px-6">
       {/* Logo — financial brain */}
-      <div className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm border border-slate-200 mb-12">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 shadow-lg shadow-emerald-200/50">
-          <Brain className="h-6 w-6 text-white" />
+      <div className="flex items-center gap-3 rounded-2xl bg-white/5 p-5 shadow-xl border border-white/10 mb-16 backdrop-blur-md">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-slate-900 shadow-2xl">
+          <Brain className="h-7 w-7" />
         </div>
         <div>
-          <span className="text-xl font-extrabold tracking-tight">Yugi<span className="text-emerald-600">Finance</span></span>
-          <p className="text-xs text-slate-500 font-medium uppercase tracking-wider">Your Financial Brain</p>
+          <span className="text-xl font-black tracking-tight">Yugi<span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">Finance</span></span>
+          <p className="text-xs text-slate-400 font-medium uppercase tracking-widest">Your Financial Brain</p>
         </div>
       </div>
 
       {/* Sign in button — the only action */}
-      <Link to="/login" className="inline-flex items-center gap-2.5 rounded-full animated-gradient px-8 py-4 text-lg font-bold text-white shadow-xl shadow-emerald-200/50 transition-all hover:shadow-2xl hover:scale-[1.02]">
+      <Link to="/login" className="inline-flex items-center gap-2.5 rounded-full bg-white px-10 py-4 text-lg font-black text-slate-900 shadow-2xl shadow-white/10 transition-all hover:shadow-white/20 hover:scale-[1.02] active:scale-95">
         Sign In
         <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
       </Link>
