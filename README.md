@@ -4,59 +4,46 @@ A full-stack personal finance management application with AI-powered insights, b
 
 ## Architecture
 
+One TypeScript process serves the React SPA and the `/api` routes. PostgreSQL 16 is the only database. Money is `NUMERIC` in Postgres and decimal strings in JSON, calculated with `decimal.js`.
+
 ```
-┌─────────────────┐     ┌──────────────────────┐     ┌─────────────────────┐
-│  Vercel         │────▶│  Railway (Node.js)   │────▶│  Railway (Java)     │
-│  React Frontend │     │  Express Middleware  │     │  Spring Boot API    │
-│  (Vite + TS)    │     │  Auth + AI + Proxy   │     │  PostgreSQL via     │
-└─────────────────┘     └──────────────────────┘     │  Supabase           │
-                                │                     └─────────────────────┘
-                                │
-                         ┌──────▼──────┐
-                         │  Railway    │
-                         │  PostgreSQL │
-                         │  (users DB) │
-                         └─────────────┘
+Browser ── /  and /api/* ──▶ Node 22 (Express + Vite in dev)
+                                  │
+                                  ▼
+                            PostgreSQL 16 + Prisma
 ```
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Recharts |
-| Middleware | Node.js, Express, TypeScript |
+| App | React 19, TypeScript, Vite, Tailwind CSS |
+| Server | Node.js 22, Express, Prisma |
+| Database | PostgreSQL 16 with pgvector |
+| Money | `decimal.js`, `NUMERIC(18,4)` |
 | AI | NVIDIA NIM — `meta/llama-3.3-70b-instruct` |
-| Backend | Java 21, Spring Boot, JPA/Hibernate |
-| Database (finance data) | Supabase PostgreSQL |
-| Database (user accounts) | Railway PostgreSQL |
-| Stock prices | Alpha Vantage API (NSE mock data if no key) |
+| Auth | JWT access and refresh cookies, double-submit CSRF |
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20+
-- Java 21+
-- Maven 3.9+
+- Node.js 22
+- Docker (for local PostgreSQL 16) or an existing `DATABASE_URL`
 
-### 1. Clone & Install
+### 1. Bootstrap
 
 ```bash
 git clone https://github.com/yugandharreddybana/FinanceTracker
 cd FinanceTracker
-
-# Frontend
-cd packages/frontend && npm install
-
-# Node middleware
-cd ../../server && npm install
-
-# Java backend
-cd ../backend && mvn install -DskipTests
+npm run setup
+npm run dev
 ```
+
+The app listens on http://localhost:3000.
 
 ### 2. Environment Variables
 
-Copy `.env.example` to `.env` and fill in all values:
+`npm run setup` copies `.env.example` to `.env` and generates the JWT and CSRF secrets when `.env` is missing. Fill in the remaining values:
 
 ```bash
 cp .env.example .env
@@ -73,54 +60,32 @@ Run `npm run env:lint` to ensure `.env.example` files do not duplicate keys (dup
 **Org settings:** In GitHub, enable **Secret scanning** + **Push protection**, and branch protection requiring the **Security — Secret scanning** workflow to pass ([`SECURITY.md`](SECURITY.md) checklist).
 
 Required variables:
-- `JWT_SECRET` — generate with: `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"`
-- `KEY_ENCRYPTION_SECRET` — `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` (different per environment)
-- `NVIDIA_API_KEY` — get free at [build.nvidia.com](https://build.nvidia.com)
-- `DATABASE_URL` — Railway PostgreSQL (auto-injected when you add the addon)
-- `ALLOWED_ORIGINS` — frontend origins trusted by Express (`server/` CORS); comma-separated
-- `JAVA_ALLOWED_ORIGINS` — middleware origins only for Spring Boot CORS (`backend/`); defaults to `http://localhost:4000`
-- `JAVA_BACKEND_URL` — URL of your Spring Boot service on Railway
-- `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` — Supabase connection string
+- `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CSRF_SECRET` — `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+- `KEY_ENCRYPTION_SECRET` — 32-byte hex, different per environment
+- `DATABASE_URL` — PostgreSQL 16
+- `NVIDIA_API_KEY` — optional, [build.nvidia.com](https://build.nvidia.com)
 
 ### 3. Run Locally
 
 ```bash
-# Terminal 1 — Java backend
-cd backend && mvn spring-boot:run
-
-# Terminal 2 — Node middleware
-cd server && npm run dev
-
-# Terminal 3 — Frontend
-cd packages/frontend && npm run dev
+npm run dev
 ```
 
-App: http://localhost:5173  
-Middleware: http://localhost:4000  
-Java API: http://localhost:8080
+App and API: http://localhost:3000
 
 ## Deployment
 
-### Railway (Node Middleware + PostgreSQL)
+### Railway
 
-1. Create a new Railway project
-2. Add the `server/` folder as a service (it has `nixpacks.toml`)
-3. Add **PostgreSQL** addon → `DATABASE_URL` is auto-injected
-4. Set environment variables (see `.env.example`)
+1. Create a Railway project from this repository and add PostgreSQL 16
+2. Set `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CSRF_SECRET`, and `KEY_ENCRYPTION_SECRET`
+3. Start command is `npx prisma migrate deploy && npm start` (port `$PORT`, bound to `0.0.0.0`)
 
-### Railway (Java Backend)
+### Vercel
 
-1. Add the `backend/` folder as a second Railway service
-2. It has `backend/nixpacks.toml` and `backend/railway.json`
-3. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` from your Supabase project
-4. **`DDL_AUTO`** must be **`validate`** (omit or set explicitly). `update` / `create` / `create-drop` are refused at startup for PostgreSQL (`HibernateSchemaGuard`).
-5. Set **`JAVA_ALLOWED_ORIGINS`** to your deployed Node middleware URL (e.g. `https://your-middleware.up.railway.app`). Spring must only trust the middleware, not browser origins.
-
-### Vercel (Frontend)
-
-1. Import `packages/frontend` folder
-2. Set `VITE_MIDDLEWARE_URL` = your Railway Node service URL
-3. `vercel.json` is already configured for React Router rewrites
+1. Import this repository
+2. `vercel.json` builds the Vite app and routes `/api/*` to `api/[...path].ts`
+3. Set the same secrets as Railway, plus `DATABASE_URL`
 
 ## AI Features
 

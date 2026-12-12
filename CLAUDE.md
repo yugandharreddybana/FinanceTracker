@@ -12,42 +12,31 @@ You are a senior full-stack engineer working on a production finance application
 ## Stack (memorise — never re-explore)
 | Layer | Tech | Location |
 |---|---|---|
-| Frontend | React + TypeScript (Vite) | `packages/frontend/src/` |
-| Middleware | Node.js + Express (TS) | `server/` |
-| Backend | Java Spring Boot + JPA | `backend/src/` |
+| Frontend | React + TypeScript (Vite) | `src/` |
+| Server | Node.js 22 + Express (TS) | `appServer.ts`, `server/`, `api/` |
+| Database | PostgreSQL 16 + Prisma | `prisma/schema.prisma` |
+| Money | `decimal.js`, JSON decimal strings | `shared/money.ts` |
 | AI | NVIDIA NIM (`meta/llama-3.3-70b-instruct`) | `server/routes/ai.ts` |
-| Auth | JWT (Bearer token) | `server/routes/auth.ts` |
-| Frontend Deploy | Vercel | `packages/frontend/vercel.json` |
-| Backend Deploy | Railway | `server/railway.json` |
+| Auth | JWT access/refresh cookies + double-submit CSRF | `server/routes/auth.ts` |
+| Deploy | Vercel or Railway | `vercel.json`, `Dockerfile`, `railway.json` |
 
-## Monorepo Structure (memorise — never re-explore)
-packages/frontend/src/
-components/ ← all page-level and UI components (.tsx)
-services/ ← all API call functions (one file per domain)
-context/ ← React context providers
-lib/ ← shared utilities and helpers
-types.ts ← ALL TypeScript interfaces and types (single source of truth)
-
-server/
-routes/
-ai.ts ← NVIDIA NIM AI: insights, chat, forecast, tax
-finance.ts ← proxy layer to Spring Boot (transactions, budgets, loans, savings, recurring, investments, accounts)
-auth.ts ← login, signup, JWT handling
-investment.ts ← investment routes
-middleware/ ← auth middleware (JWT verification)
-index.ts ← route registration + Express setup
-
-backend/src/ ← Spring Boot: controllers, entities, repositories, services
+## Repository layout
+src/ — React SPA (components, services, context, lib, types.ts)
+server/ — Express routes, services, middleware. Finance routes use Prisma, not a proxy.
+shared/money.ts — decimal.js helpers for server and browser
+prisma/ — schema and SQL migrations (`NUMERIC(18,4)` money, `NUMERIC(9,6)` rates, `NUMERIC(18,6)` quantities, `NUMERIC(3,2)` confidence)
+api/[...path].ts — Vercel serverless entry exporting the Express app
+appServer.ts — local/Railway process on port 3000, Vite middleware in development
 
 text
 
 ## Architecture Rules (never violate)
-1. Frontend NEVER calls Spring Boot directly — always goes through Express middleware
-2. Finance data routes in Express are ALWAYS pure proxies using `proxyToBackend()` — no logic added
-3. AI logic lives EXCLUSIVELY in `server/routes/ai.ts` — never in frontend, never in Spring Boot
-4. All TypeScript types live in `packages/frontend/src/types.ts` — never declare inline types in components
-5. All API service calls live in `packages/frontend/src/services/` — never use raw `fetch()` inside components
-6. Auth token always passed as `Authorization: Bearer <token>` — never in query params or body
+1. The browser calls `/api/*` on the same TypeScript server. There is no Java backend and no proxy.
+2. Finance writes go through Prisma and `decimal.js`. Money JSON is a decimal string.
+3. AI logic lives EXCLUSIVELY in `server/routes/ai.ts`.
+4. All TypeScript types live in `src/types.ts` — never declare inline types in components
+5. All API service calls live in `src/services/` — never use raw `fetch()` inside components
+6. Auth uses HttpOnly `auth_token` and `refresh_token` cookies. State-changing requests also send `X-CSRF-Token` matching the `ft_csrf` cookie. Bearer tokens are still accepted.
 7. AI model is always `meta/llama-3.3-70b-instruct` via NVIDIA NIM — never change without updating `server/routes/ai.ts` and this doc
 8. Structured AI responses use JSON schema prompts with `response_format: { type: "json_object" }` — parse the model JSON output; do not scrape prose
 
@@ -82,22 +71,17 @@ text
 | POST /api/ai/forecast | `{ currentNetWorth, monthlySavings, riskProfile }` | Array `{ year, estimatedNetWorth, confidence, reasoning }` |
 | POST /api/ai/tax-suggestions | `{ spendingData }` | Array `{ title, description, potentialSavings, difficulty }` |
 
-## Finance Proxy Endpoints (server/routes/finance.ts)
-All follow REST pattern → proxied to Spring Boot at `JAVA_BACKEND_URL/api/finance`:
+## Finance API (server/routes/finance.ts)
+Prisma-backed REST under `/api/finance`. Money fields are decimal strings.
 - `/transactions` (GET, POST), `/transactions/:id` (PUT, DELETE), `/transactions/bulk` (PATCH)
-- `/accounts` (GET, POST, PUT, DELETE)
-- `/budgets` (GET, POST, PUT, DELETE)
-- `/loans` (GET, POST, PUT, DELETE)
-- `/savings-goals` (GET, POST, PUT, DELETE)
-- `/recurring-payments` (GET, POST, PUT, DELETE)
-- `/income-sources` (GET, POST, PUT, DELETE)
-- `/investments` (GET, POST, PUT, DELETE)
-- `/user-profiles` (GET, POST, PUT, DELETE, by-email lookup)
+- `/accounts`, `/budgets`, `/loans`, `/savings-goals`, `/recurring-payments`, `/income-sources`, `/investments`
+- `/user-profiles` (GET, PUT, by-email lookup)
+- `/dashboard/snapshot`, `/family`, `/audit-logs`, `/mcp/sse`
 
 ## How to Perform Common Tasks
 
 ### Add a new frontend page
-1. Create `packages/frontend/src/components/NewPage.tsx` — match existing component structure
+1. Create `src/components/NewPage.tsx` — match existing component structure
 2. Add type definitions to `types.ts` first
 3. Add API service functions to `src/services/` (match existing file per domain)
 4. Register route in `App.tsx`
@@ -110,24 +94,25 @@ All follow REST pattern → proxied to Spring Boot at `JAVA_BACKEND_URL/api/fina
 4. Add corresponding service call in frontend `src/services/`
 5. Add UI component that calls the service
 
-### Add a new Spring Boot + proxy endpoint
-1. Add Spring Boot controller method in `backend/src/`
-2. Immediately add matching proxy in `server/routes/finance.ts` using `proxyToBackend()`
-3. Add service call in frontend
+### Add a new finance endpoint
+1. Add the Prisma query in `server/services/`
+2. Register the route in `server/routes/finance.ts`
+3. Add the service call in `src/services/`
 
 ### Fix a bug
 1. Read only the specific file(s) relevant to the bug
 2. Identify root cause before touching any code
 3. Make the minimal change needed — do not refactor unrelated code in the same edit
-4. If the bug is in a proxy route, check both the Express route AND the Spring Boot controller
+4. If the bug is in a finance route, check the Express handler and the Prisma service together
 
 ## Environment Variables
 | Variable | Used In | Purpose |
 |---|---|---|
 | `NVIDIA_API_KEY` | server | NVIDIA NIM AI access |
-| `VITE_MIDDLEWARE_URL` | frontend | Node.js Express Middleware base URL |
-| `JAVA_BACKEND_URL` | server | Java Spring Boot base URL |
-| `JWT_SECRET` | server | Token signing |
+| `VITE_MIDDLEWARE_URL` | frontend | Optional absolute API origin. Empty means same-origin `/api` |
+| `JWT_ACCESS_SECRET` | server | Access token signing |
+| `JWT_REFRESH_SECRET` | server | Refresh token signing |
+| `CSRF_SECRET` | server | Double-submit CSRF token HMAC |
 
 Never hardcode any URL, key, or secret. Always use `process.env.*`.
 
