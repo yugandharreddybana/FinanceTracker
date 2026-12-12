@@ -12,7 +12,8 @@ import {
 import { useFinance } from '../context/FinanceContext';
 import { aiService, ForecastData } from '../services/aiService';
 import { currencyService } from '../services/currencyService';
-import { cn } from '../lib/utils';
+import { cn, formatAxisMoney } from '../lib/utils';
+import { chartCoordinate, cmpMoney, money, moneyText, MONEY_ZERO, ratio, subMoney, sumMoney } from '../lib/money';
 import { ForecastResult } from '../types';
 
 export const ForecastingPage: React.FC = () => {
@@ -34,18 +35,21 @@ export const ForecastingPage: React.FC = () => {
   const [marketReturn, setMarketReturn] = useState(8.5);
 
   const currentCurrency = selectedCurrency;
-  const currentNetWorth = netWorthByCurrency[currentCurrency]?.total || 0;
-  
-  const totalIncome = incomeSources.reduce((sum, inc) => sum + inc.amount, 0);
-  const totalExpenses = recurringPayments.reduce((sum, rec) => sum + rec.amount, 0);
-  const monthlySavings = Math.max(0, totalIncome - totalExpenses);
+  const currentNetWorth = netWorthByCurrency[currentCurrency]?.total || MONEY_ZERO;
 
-  const FREEDOM_TARGET = 1000000;
-  const freedomProgress = currentNetWorth > 0
-    ? Math.min(100, Math.round((currentNetWorth / FREEDOM_TARGET) * 100))
+  const totalIncome = sumMoney(incomeSources.map((inc) => inc.amount || MONEY_ZERO));
+  const totalExpenses = sumMoney(recurringPayments.map((rec) => rec.amount || MONEY_ZERO));
+  const savingsGap = subMoney(totalIncome, totalExpenses);
+  const monthlySavings = cmpMoney(savingsGap, MONEY_ZERO) > 0 ? savingsGap : MONEY_ZERO;
+
+  const FREEDOM_TARGET = '1000000.0000';
+  const freedomProgress = cmpMoney(currentNetWorth, MONEY_ZERO) > 0
+    ? Math.min(100, Math.round(ratio(currentNetWorth, FREEDOM_TARGET) * 100))
     : 0;
-  const remaining = Math.max(0, FREEDOM_TARGET - currentNetWorth);
-  const monthsToFreedom = monthlySavings > 0 ? Math.ceil(remaining / monthlySavings) : null;
+  const remaining = cmpMoney(FREEDOM_TARGET, currentNetWorth) > 0 ? subMoney(FREEDOM_TARGET, currentNetWorth) : MONEY_ZERO;
+  const monthsToFreedom = cmpMoney(monthlySavings, MONEY_ZERO) > 0
+    ? money(remaining).div(money(monthlySavings)).ceil().toNumber()
+    : null;
   const freedomDate = monthsToFreedom !== null
     ? (() => {
         const d = new Date();
@@ -77,8 +81,8 @@ export const ForecastingPage: React.FC = () => {
   }, [riskProfile]);
 
   const chartData = [
-    { year: 'Current', value: currentNetWorth },
-    ...forecasts.map(f => ({ year: `Year ${f.year}`, value: f.estimatedNetWorth }))
+    { year: 'Current', value: chartCoordinate(currentNetWorth) },
+    ...forecasts.map(f => ({ year: `Year ${f.year}`, value: chartCoordinate(f.estimatedNetWorth) }))
   ];
 
   return (
@@ -160,16 +164,13 @@ export const ForecastingPage: React.FC = () => {
                     fontWeight="bold"
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={(val) => {
-                      const sym: Record<string, string> = { INR: '₹', EUR: '€' };
-                      return `${sym[currentCurrency] ?? currentCurrency}${(val / 1000).toFixed(0)}k`;
-                    }}
+                    tickFormatter={(val) => formatAxisMoney(moneyText(val), currentCurrency)}
                   />
                   <Tooltip 
                     contentStyle={{ backgroundColor: '#0F0F19', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '16px', padding: '16px' }}
                     itemStyle={{ color: '#7C6EFA', fontWeight: 'bold' }}
                     labelStyle={{ color: 'rgba(255,255,255,0.4)', marginBottom: '8px', fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase' }}
-                    formatter={(val) => [currencyService.formatCurrency(Number(val ?? 0), currentCurrency), 'Net Worth']}
+                    formatter={(val) => [currencyService.formatCurrency(moneyText(val), currentCurrency), 'Net Worth']}
                   />
                   <Area 
                     type="monotone" 

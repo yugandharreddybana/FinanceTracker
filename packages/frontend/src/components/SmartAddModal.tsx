@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import { absMoney, addMoney, cmpMoney, moneyText, MONEY_ZERO } from '../lib/money';
 import { getCurrencySymbol } from '../constants/currencies';
 import { parseReceiptText } from '../lib/transactionParser';
 import type { ParsedAction, ActionType } from '../lib/transactionParser';
@@ -20,6 +21,13 @@ import {
   PieChart, Target, Briefcase, CreditCard, ArrowDownRight, ArrowUpRight,
   CalendarClock, TrendingUp, HelpCircle, MessageSquareWarning, Landmark,
 } from 'lucide-react';
+
+function scheduleLabel(period: string | undefined): 'Monthly' | 'Weekly' | 'Annual' {
+  const normalized = (period || '').toLowerCase();
+  if (normalized.startsWith('week')) return 'Weekly';
+  if (normalized.startsWith('year') || normalized.startsWith('annual')) return 'Annual';
+  return 'Monthly';
+}
 
 const CATS_EXP = ['Food','Groceries','Shopping','Transport','Entertainment','Utilities','Health','Housing','Education','Insurance'];
 const CATS_INC = ['Salary','Freelance','Investments'];
@@ -388,11 +396,13 @@ export function SmartAddModal({ open, onClose, initialText = '' }: Props) {
     const inc = (k: string) => { counts[k] = (counts[k]||0)+1; };
 
     for (const a of parsed) {
+      const amount = moneyText(a.amount);
+      const positiveAmount = cmpMoney(amount, MONEY_ZERO) > 0;
       switch (a.actionType) {
         case 'bank_account': {
           const name = (a.newAccountName || a.description || '').trim();
           if (!name) break;
-          const balance = Math.abs(Number(a.amount ?? 0));
+          const balance = absMoney(amount);
           const ccy = (a.accountCurrency || userProfile.preferences?.currency || 'INR').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'INR';
           void addAccount({
             id: crypto.randomUUID(),
@@ -409,7 +419,7 @@ export function SmartAddModal({ open, onClose, initialText = '' }: Props) {
           break;
         }
         case 'transaction':
-          if (a.amount > 0 && a.description.trim()) {
+          if (positiveAmount && a.description.trim()) {
             const ac = accounts.find((x) => x.id === (a.accountId || accounts[0]?.id));
             const txCcy =
               a.transactionCurrency ||
@@ -419,7 +429,7 @@ export function SmartAddModal({ open, onClose, initialText = '' }: Props) {
             addManualTransaction({
               id: crypto.randomUUID(),
               merchant: a.description,
-              amount: a.amount,
+              amount,
               type: a.type,
               category: a.category,
               date: a.date,
@@ -430,33 +440,48 @@ export function SmartAddModal({ open, onClose, initialText = '' }: Props) {
             inc('transaction');
           }
           break;
-        case 'budget':
-          if ((a.budgetLimit||a.amount) > 0) { addBudget({ id: crypto.randomUUID(), category:a.category, limit:a.budgetLimit||a.amount, spent:0, period:(a.budgetPeriod ? (a.budgetPeriod.charAt(0).toUpperCase() + a.budgetPeriod.slice(1)) : 'Monthly') as any, color:`hsl(${Math.random()*360},70%,50%)`, emoji: '📊' }); inc('budget'); }
-          break;
-        case 'savings_goal':
-          addSavingsGoal({ id: crypto.randomUUID(), name:a.goalName||a.description||'Goal', target:a.goalTarget||a.amount||100000, current:0, deadline:a.goalDeadline||new Date(Date.now()+365*864e5).toISOString().split('T')[0], emoji:a.goalIcon||'🎯' }); inc('savings goal');
-          break;
-        case 'savings_contribute': {
-          const name = (a.contributeTo||'').toLowerCase();
-          const goal = savingsGoals.find(g => g.name.toLowerCase().includes(name));
-          if (goal && a.amount > 0) { updateSavingsGoal(goal.id, { current: goal.current + a.amount }); inc('goal contribution'); }
-          else if (a.amount > 0) { addManualTransaction({ id: crypto.randomUUID(), merchant:`Savings: ${a.contributeTo}`, amount:a.amount, type:'expense', category:'Savings', date:a.date, status: 'confirmed' }); inc('transaction'); }
-          break;
-        }
-        case 'loan':
-          if ((a.loanPrincipal||a.amount) > 0) {
-            const now = new Date(); const end = new Date(now); end.setFullYear(end.getFullYear()+20);
-            addLoan({ id: crypto.randomUUID(), name:a.loanName||'Loan', category:a.loanType||'personal', totalAmount:a.loanPrincipal||a.amount, remainingAmount:a.loanPrincipal||a.amount, interestRate:a.loanRate||8.5, monthlyEMI:a.loanEmi||0, startDate:now.toISOString().split('T')[0], endDate:end.toISOString().split('T')[0], tenureYears: 20, color: `hsl(${Math.random()*360},70%,50%)` }); inc('loan');
+        case 'budget': {
+          const limit = moneyText(a.budgetLimit || a.amount);
+          if (cmpMoney(limit, MONEY_ZERO) > 0) {
+            addBudget({ id: crypto.randomUUID(), category: a.category, limit, spent: MONEY_ZERO, period: scheduleLabel(a.budgetPeriod), color: `hsl(${Math.random() * 360},70%,50%)`, emoji: '📊' });
+            inc('budget');
           }
           break;
+        }
+        case 'savings_goal':
+          addSavingsGoal({ id: crypto.randomUUID(), name: a.goalName || a.description || 'Goal', target: moneyText(a.goalTarget || a.amount || '100000'), current: MONEY_ZERO, deadline: a.goalDeadline || new Date(Date.now() + 365 * 864e5).toISOString().split('T')[0], emoji: a.goalIcon || '🎯' });
+          inc('savings goal');
+          break;
+        case 'savings_contribute': {
+          const name = (a.contributeTo || '').toLowerCase();
+          const goal = savingsGoals.find(g => g.name.toLowerCase().includes(name));
+          if (goal && positiveAmount) { updateSavingsGoal(goal.id, { current: addMoney(goal.current, amount) }); inc('goal contribution'); }
+          else if (positiveAmount) { addManualTransaction({ id: crypto.randomUUID(), merchant: `Savings: ${a.contributeTo}`, amount, type: 'expense', category: 'Savings', date: a.date, status: 'confirmed' }); inc('transaction'); }
+          break;
+        }
+        case 'loan': {
+          const principal = moneyText(a.loanPrincipal || a.amount);
+          if (cmpMoney(principal, MONEY_ZERO) > 0) {
+            const now = new Date(); const end = new Date(now); end.setFullYear(end.getFullYear() + 20);
+            addLoan({ id: crypto.randomUUID(), name: a.loanName || 'Loan', category: a.loanType || 'personal', totalAmount: principal, remainingAmount: principal, interestRate: moneyText(a.loanRate || '8.5'), monthlyEMI: moneyText(a.loanEmi || 0), startDate: now.toISOString().split('T')[0], endDate: end.toISOString().split('T')[0], tenureYears: 20, color: `hsl(${Math.random() * 360},70%,50%)` });
+            inc('loan');
+          }
+          break;
+        }
         case 'recurring':
-          if (a.amount > 0) {
-            addRecurringPayment({ id: crypto.randomUUID(), name:a.description, amount:a.amount, category:a.category, frequency:(a.recurringFreq ? (a.recurringFreq.charAt(0).toUpperCase() + a.recurringFreq.slice(1)) : 'Monthly') as any, date:1, status:'Active' }); inc('recurring');
+          if (positiveAmount) {
+            addRecurringPayment({ id: crypto.randomUUID(), name: a.description, amount, category: a.category, frequency: scheduleLabel(a.recurringFreq), date: 1, status: 'Active' });
+            inc('recurring');
           }
           break;
         case 'investment':
-          if (a.amount > 0) { addInvestment({ id: crypto.randomUUID(), name:a.investmentName||a.description, symbol:(a.investmentName||'INV').substring(0,6).toUpperCase(), type:(a.investmentType === 'stock' ? 'Stock' : a.investmentType === 'crypto' ? 'Crypto' : 'ETF'), quantity:a.investmentQty||1, averagePrice:a.amount, currentPrice:a.amount, lastUpdated:a.date, currency: 'INR' }); inc('investment'); }
+          if (positiveAmount) { addInvestment({ id: crypto.randomUUID(), name: a.investmentName || a.description, symbol: (a.investmentName || 'INV').substring(0, 6).toUpperCase(), type: (a.investmentType === 'stock' ? 'Stock' : a.investmentType === 'crypto' ? 'Crypto' : 'ETF'), quantity: moneyText(a.investmentQty || 1), averagePrice: amount, currentPrice: amount, lastUpdated: a.date, currency: 'INR' }); inc('investment'); }
           break;
+        default: {
+          const unreachable: never = a.actionType;
+          void unreachable;
+          break;
+        }
       }
     }
     const total = Object.values(counts).reduce((a,b)=>a+b,0);

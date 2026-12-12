@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency, formatAxisMoney } from '../lib/utils';
+import { absMoney, addMoney, chartCoordinate, cmpMoney, money, moneyText, MONEY_ZERO, mulMoney, ratio, subMoney, sumMoney } from '../lib/money';
 import { compoundNetWorth, estimateNetWorthHistory } from '../lib/financeHelpers';
 import { motion } from 'motion/react';
 import { Wallet, TrendingUp, CreditCard, Building2, Briefcase, Calculator } from 'lucide-react';
@@ -11,26 +12,42 @@ const LIAB_COLORS = ['#F59E0B', '#EF4444'];
 
 export function NetWorthPage() {
   const { bankAccounts, investments, loans, transactions, getNetWorth, userProfile } = useFinance();
-  const [assumedGrowth] = useState(0.06);
+  const [assumedGrowth] = useState('0.0600');
 
   const displayCurrency = userProfile.preferences?.currency || 'INR';
 
-  const cash = bankAccounts.filter(a => a.type === 'Savings' || a.type === 'Current').reduce((s, a) => s + a.balance, 0);
-  const invTotal = investments.reduce((s, i) => s + i.quantity * i.currentPrice, 0);
-  const creditDebt = bankAccounts.filter(a => a.type === 'Credit').reduce((s, a) => s + Math.abs(a.balance), 0);
-  const loanDebt = loans.reduce((s, l) => s + l.remainingAmount, 0);
-  const totalAssets = cash + invTotal;
-  const totalLiab = creditDebt + loanDebt;
+  const cash = sumMoney(bankAccounts.filter(a => a.type === 'Savings' || a.type === 'Current').map(a => a.balance || MONEY_ZERO));
+  const invTotal = sumMoney(investments.map(i => mulMoney(i.quantity || MONEY_ZERO, i.currentPrice || MONEY_ZERO)));
+  const creditDebt = sumMoney(bankAccounts.filter(a => a.type === 'Credit').map(a => absMoney(a.balance || MONEY_ZERO)));
+  const loanDebt = sumMoney(loans.map(l => l.remainingAmount || MONEY_ZERO));
+  const totalAssets = addMoney(cash, invTotal);
+  const totalLiab = addMoney(creditDebt, loanDebt);
 
   const netWorthConverted = getNetWorth();
-  const chartAnchor =
+  const hasDisplayCurrency =
     bankAccounts.some(a => (a.currency || 'INR') === displayCurrency) ||
     investments.some(i => (i.currency || 'INR') === displayCurrency) ||
-    loans.some(l => (l.currency || 'INR') === displayCurrency)
-      ? bankAccounts.filter(a => (a.currency || 'INR') === displayCurrency).reduce((s, a) => s + (a.type === 'Credit' ? -Math.abs(a.balance) : a.balance), 0) +
-        investments.filter(i => (i.currency || 'INR') === displayCurrency).reduce((s, i) => s + i.quantity * i.currentPrice, 0) -
-        loans.filter(l => (l.currency || 'INR') === displayCurrency).reduce((s, l) => s + l.remainingAmount, 0)
-      : netWorthConverted;
+    loans.some(l => (l.currency || 'INR') === displayCurrency);
+  const displayAccounts = sumMoney(
+    bankAccounts
+      .filter(a => (a.currency || 'INR') === displayCurrency)
+      .map(a => a.type === 'Credit'
+        ? money(absMoney(a.balance || MONEY_ZERO)).neg().toFixed(4)
+        : (a.balance || MONEY_ZERO))
+  );
+  const displayInvestments = sumMoney(
+    investments
+      .filter(i => (i.currency || 'INR') === displayCurrency)
+      .map(i => mulMoney(i.quantity || MONEY_ZERO, i.currentPrice || MONEY_ZERO))
+  );
+  const displayLoans = sumMoney(
+    loans
+      .filter(l => (l.currency || 'INR') === displayCurrency)
+      .map(l => l.remainingAmount || MONEY_ZERO)
+  );
+  const chartAnchor = hasDisplayCurrency
+    ? subMoney(addMoney(displayAccounts, displayInvestments), displayLoans)
+    : netWorthConverted;
 
   const history = useMemo(
     () =>
@@ -92,12 +109,12 @@ export function NetWorthPage() {
             : `Add ${displayCurrency} transactions to estimate how net worth moved month to month.`}
         </p>
         <ResponsiveContainer width="100%" height={280}>
-          <AreaChart data={history}>
+          <AreaChart data={history.map((point) => ({ month: point.month, value: chartCoordinate(point.value) }))}>
             <defs><linearGradient id="nwg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#10B981" stopOpacity={0.25} /><stop offset="100%" stopColor="#10B981" stopOpacity={0} /></linearGradient></defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
             <XAxis dataKey="month" stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} />
-            <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => formatAxisMoney(Number(v), displayCurrency)} />
-            <Tooltip formatter={(v) => formatCurrency(Number(v), displayCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} />
+            <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => formatAxisMoney(moneyText(v), displayCurrency)} />
+            <Tooltip formatter={(v) => formatCurrency(moneyText(v), displayCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} />
             <Area type="monotone" dataKey="value" stroke="#10B981" strokeWidth={2.5} fill="url(#nwg)" dot={{ r: 5, fill: '#10B981', strokeWidth: 2, stroke: '#fff' }} />
           </AreaChart>
         </ResponsiveContainer>
@@ -109,9 +126,9 @@ export function NetWorthPage() {
           <h3 className="font-bold text-slate-900 mb-4">Assets</h3>
           <div className="flex items-center gap-6">
             <ResponsiveContainer width="45%" height={180}>
-              <PieChart><Pie data={[{ name: 'Cash', value: cash }, { name: 'Investments', value: invTotal }]} cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={3} dataKey="value" strokeWidth={0}>
+              <PieChart><Pie data={[{ name: 'Cash', value: chartCoordinate(cash) }, { name: 'Investments', value: chartCoordinate(invTotal) }]} cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={3} dataKey="value" strokeWidth={0}>
                 {ASSET_COLORS.map((c, i) => <Cell key={i} fill={c} />)}
-              </Pie><Tooltip formatter={(v) => formatCurrency(Number(v), displayCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} /></PieChart>
+              </Pie><Tooltip formatter={(v) => formatCurrency(moneyText(v), displayCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} /></PieChart>
             </ResponsiveContainer>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
@@ -131,9 +148,9 @@ export function NetWorthPage() {
           <h3 className="font-bold text-slate-900 mb-4">Liabilities</h3>
           <div className="flex items-center gap-6">
             <ResponsiveContainer width="45%" height={180}>
-              <PieChart><Pie data={[{ name: 'Credit', value: creditDebt }, { name: 'Loans', value: loanDebt }]} cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={3} dataKey="value" strokeWidth={0}>
+              <PieChart><Pie data={[{ name: 'Credit', value: chartCoordinate(creditDebt) }, { name: 'Loans', value: chartCoordinate(loanDebt) }]} cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={3} dataKey="value" strokeWidth={0}>
                 {LIAB_COLORS.map((c, i) => <Cell key={i} fill={c} />)}
-              </Pie><Tooltip formatter={(v) => formatCurrency(Number(v), displayCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} /></PieChart>
+              </Pie><Tooltip formatter={(v) => formatCurrency(moneyText(v), displayCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} /></PieChart>
             </ResponsiveContainer>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-4">
@@ -152,7 +169,7 @@ export function NetWorthPage() {
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}
         className="rounded-3xl bg-white p-6 shadow-sm border border-slate-100">
         <h3 className="font-bold text-slate-900 mb-2">Future Projections</h3>
-        <p className="text-sm text-slate-400 mb-6">Illustrative compound growth at {(assumedGrowth * 100).toFixed(0)}% per year — not advice or a guarantee.</p>
+        <p className="text-sm text-slate-400 mb-6">Illustrative compound growth at {money(assumedGrowth).mul(100).toDecimalPlaces(0).toFixed(0)}% per year — not advice or a guarantee.</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {projections.map((p, i) => (
             <motion.div key={p.years} whileHover={{ y: -4 }}
@@ -161,7 +178,7 @@ export function NetWorthPage() {
               <p className="text-sm font-semibold text-violet-600">In {p.years} Years</p>
               <p className="text-2xl font-black text-slate-900 mt-2">{formatCurrency(p.value, displayCurrency)}</p>
               <p className="text-xs text-slate-400 mt-1">
-                {netWorthConverted !== 0 ? `+${((((p.value - netWorthConverted) / Math.abs(netWorthConverted)) * 100) || 0).toFixed(0)}% vs today` : '—'}
+                {cmpMoney(netWorthConverted, MONEY_ZERO) !== 0 ? `+${(ratio(subMoney(p.value, netWorthConverted), absMoney(netWorthConverted)) * 100).toFixed(0)}% vs today` : '—'}
               </p>
             </motion.div>
           ))}

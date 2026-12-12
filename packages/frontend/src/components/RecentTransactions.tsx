@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { cn } from '../lib/utils';
+import { cn, formatCurrency } from '../lib/utils';
+import { cmpMoney, MONEY_ZERO } from '../lib/money';
 import { useFinance } from '../context/FinanceContext';
 
 interface RecentTransactionsProps {
@@ -64,10 +65,10 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({ setActiv
 
             <div className={cn(
               "font-mono font-bold text-sm text-right relative z-10",
-              tx.amount > 0 ? "text-positive" : "text-white"
+              cmpMoney(tx.amount, MONEY_ZERO) > 0 ? "text-positive" : "text-white"
             )}>
               <div className="flex flex-col items-end">
-                <span>{tx.amount > 0 ? '+' : ''}{tx.amount.toLocaleString(undefined, { style: 'currency', currency: tx.currency || 'INR' })}</span>
+                <span>{cmpMoney(tx.amount, MONEY_ZERO) > 0 ? '+' : ''}{formatCurrency(tx.amount, tx.currency || 'INR')}</span>
                 <span className="text-[8px] text-white/20 uppercase font-bold tracking-tighter">Confirmed</span>
               </div>
             </div>

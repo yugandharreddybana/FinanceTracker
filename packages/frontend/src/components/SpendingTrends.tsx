@@ -2,6 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { TrendingUp, Calendar } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { formatCurrency } from '../lib/utils';
+import { absMoney, chartCoordinate, moneyText, MONEY_ZERO, sumMoney } from '../lib/money';
 
 type TimeRange = '6M' | '1M' | '15D' | '7D' | 'CUSTOM';
 
@@ -69,9 +71,10 @@ export const SpendingTrends: React.FC = () => {
               const tDate = new Date(t.date);
               return tDate.getMonth() === d.getMonth() && tDate.getFullYear() === d.getFullYear() && t.type === 'expense' && (t.currency || 'INR') === curr;
             })
-            .reduce((acc, t) => acc + Math.abs(t.amount), 0);
-            
-          dataPoint[curr] = amount;
+            .map(t => absMoney(t.amount || MONEY_ZERO));
+          const exact = sumMoney(amount);
+          dataPoint[curr] = chartCoordinate(exact);
+          dataPoint[`${curr}Exact`] = exact;
         });
         data.push(dataPoint);
       }
@@ -89,9 +92,10 @@ export const SpendingTrends: React.FC = () => {
               const tDate = new Date(t.date);
               return tDate.getDate() === d.getDate() && tDate.getMonth() === d.getMonth() && tDate.getFullYear() === d.getFullYear() && t.type === 'expense' && (t.currency || 'INR') === curr;
             })
-            .reduce((acc, t) => acc + Math.abs(t.amount), 0);
-            
-          dataPoint[curr] = amount;
+            .map(t => absMoney(t.amount || MONEY_ZERO));
+          const exact = sumMoney(amount);
+          dataPoint[curr] = chartCoordinate(exact);
+          dataPoint[`${curr}Exact`] = exact;
         });
         data.push(dataPoint);
       }
@@ -193,12 +197,7 @@ export const SpendingTrends: React.FC = () => {
               formatter={(value, name) => {
                 const currencyCode = typeof name === 'string' ? name : 'INR';
                 return [
-                  Number(value ?? 0).toLocaleString(undefined, {
-                    style: 'currency',
-                    currency: currencyCode,
-                    minimumFractionDigits: 0,
-                    maximumFractionDigits: 0,
-                  }),
+                  formatCurrency(moneyText(value), currencyCode),
                   currencyCode,
                 ];
               }}

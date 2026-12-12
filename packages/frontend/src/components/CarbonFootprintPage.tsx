@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import { motion } from 'motion/react';
 import { Leaf, Car, TrendingDown, TrendingUp, Info, Zap, ExternalLink, AlertCircle } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn, formatCurrency } from '../lib/utils';
+import { absMoney, addMoney, MONEY_ZERO, ratio, sumMoney } from '../lib/money';
 import { useFinance } from '../context/FinanceContext';
 
 // Approximate CO₂e emissions per ₹ spent by category (kg CO₂e per ₹1000)
@@ -51,13 +52,13 @@ export const CarbonFootprintPage: React.FC = () => {
     });
 
     // Calculate carbon by category
-    const categoryData: Record<string, { spent: number; carbon: number }> = {};
+    const categoryData: Record<string, { spent: string; carbon: number }> = {};
     thisMonthExpenses.forEach(t => {
       const cat = t.category || 'Other';
-      if (!categoryData[cat]) categoryData[cat] = { spent: 0, carbon: 0 };
-      const amount = Math.abs(t.amount);
-      categoryData[cat].spent += amount;
-      categoryData[cat].carbon += (amount / 1000) * getCarbonFactor(cat);
+      if (!categoryData[cat]) categoryData[cat] = { spent: MONEY_ZERO, carbon: 0 };
+      const amount = absMoney(t.amount || MONEY_ZERO);
+      categoryData[cat].spent = addMoney(categoryData[cat].spent, amount);
+      categoryData[cat].carbon += ratio(amount, '1000') * getCarbonFactor(cat);
     });
 
     const totalCarbon = Object.values(categoryData).reduce((s, c) => s + c.carbon, 0);
@@ -66,8 +67,8 @@ export const CarbonFootprintPage: React.FC = () => {
     let prevTotalCarbon = 0;
     prevMonthExpenses.forEach(t => {
       const cat = t.category || 'Other';
-      const amount = Math.abs(t.amount);
-      prevTotalCarbon += (amount / 1000) * getCarbonFactor(cat);
+      const amount = absMoney(t.amount || MONEY_ZERO);
+      prevTotalCarbon += ratio(amount, '1000') * getCarbonFactor(cat);
     });
 
     const changePercent = prevTotalCarbon > 0
@@ -83,7 +84,7 @@ export const CarbonFootprintPage: React.FC = () => {
       .sort((a, b) => b.carbon - a.carbon);
 
     // Category bar widths
-    const totalSpent = sortedCategories.reduce((s, c) => s + c.spent, 0);
+    const totalSpent = sumMoney(sortedCategories.map((c) => c.spent));
 
     // Generate tips based on top categories
     const tips: { title: string; text: string }[] = [];
@@ -106,7 +107,7 @@ export const CarbonFootprintPage: React.FC = () => {
 
   const COLORS = ['#F43F5E', '#F59E0B', '#22D3A5', '#10B981', '#8B5CF6', '#3B82F6', '#EC4899'];
 
-  const fmt = (n: number) => n.toLocaleString(undefined, { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+  const fmt = (n: string) => formatCurrency(n, 'INR');
 
   return (
     <motion.div
@@ -183,7 +184,7 @@ export const CarbonFootprintPage: React.FC = () => {
                 {data.sortedCategories.map((cat, i) => (
                   <div
                     key={cat.label}
-                    style={{ '--cw': `${data.totalSpent > 0 ? (cat.spent / data.totalSpent) * 100 : 0}%`, '--cc': COLORS[i % COLORS.length] } as React.CSSProperties}
+                    style={{ '--cw': `${ratio(cat.spent, data.totalSpent) * 100}%`, '--cc': COLORS[i % COLORS.length] } as React.CSSProperties}
                     className="h-full [width:var(--cw)] [background-color:var(--cc)]"
                   />
                 ))}
