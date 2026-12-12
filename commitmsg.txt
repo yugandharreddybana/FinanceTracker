@@ -1,1 +1,1 @@
-Autofill dummy credentials on login page; validate against backend on submit
+Add local JSON-file auth so login works without Java backend; fix demo password
