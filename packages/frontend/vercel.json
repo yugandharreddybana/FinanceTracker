@@ -1,4 +1,7 @@
 {
+  "git": {
+    "deploymentEnabled": false
+  },
   "installCommand": "pnpm install --no-frozen-lockfile",
   "rewrites": [
     {

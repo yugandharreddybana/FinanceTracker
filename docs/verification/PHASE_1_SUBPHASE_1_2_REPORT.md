@@ -44,6 +44,24 @@ npm run lint -w packages/frontend  # pass after orphan pricing cleanup
 - [x] No new runtime mock.
 - [x] `FT_PG_TEST` unset → `TransactionBackfillTest` skipped (Phase 1.5 enables in CI).
 
+## Sign-off checklist
+
+- [x] V16 SQL complete (`DEFERRABLE INITIALLY DEFERRED` trigger present).
+- [x] V16 not applied here (no usable local Postgres auth); recorded explicitly. SQL + V16.1 Java backfill are complete for the next real Flyway migrate.
+- [x] Backfill never reads `bank_accounts.balance`.
+- [x] Backfill raises if any eligible transaction lacks an original `TRANSACTION` entry.
+- [x] Update = reverse + supersede + new original; delete = reverse + supersede + existing hard delete.
+- [x] Transaction list API shape unchanged (same ids).
+- [x] No `server/` edits for journal (no Express proxy).
+- [x] `net_worth_snapshots` entity only; no writer / no POST.
+- [x] No AI route changes; no new runtime mock.
+- [x] Local verification: `JournalBalanceTest` + `MoneyStringsTest` (13 pass); frontend `tsc --noEmit` pass.
+
+## Deploy / CI policy (explicit)
+
+- **No Vercel / Railway / production deploys** until the owner asks. `packages/frontend/vercel.json` sets `git.deploymentEnabled: false` so Git pushes do not create preview or production deployments.
+- Sub-Phase work is verified with **local** commands only. Do not treat Vercel status as a gate for 1.2.
+
 ## Notes
 
 1. Flyway versions: DDL is **V16** (SQL); backfill is **V16.1** (Java) because Flyway forbids two migrations with version `16`. Backfill still rolls back with Flyway on failure.
