@@ -5,6 +5,7 @@ import com.financetracker.exception.NotFoundException;
 import com.financetracker.exception.PlanFeatureLockedException;
 import com.financetracker.exception.PlanLimitExceededException;
 import com.financetracker.money.MoneyFormatException;
+import com.financetracker.security.SecretVault.VaultDecryptException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.ConstraintViolationException;
@@ -37,6 +38,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MoneyFormatException.class)
     public ResponseEntity<Map<String, String>> handleMoney(MoneyFormatException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(VaultDecryptException.class)
+    public ResponseEntity<Map<String, String>> handleVaultDecrypt(VaultDecryptException e) {
+        log.error("Vault decrypt failed (plaintext omitted)");
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+            .body(Map.of("error", "Vault decrypt failed"));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

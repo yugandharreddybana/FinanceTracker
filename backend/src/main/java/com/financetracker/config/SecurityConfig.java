@@ -1,5 +1,6 @@
 package com.financetracker.config;
 
+import com.financetracker.security.CsrfCookieFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -30,6 +31,7 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final CsrfCookieFilter csrfCookieFilter;
 
     @Value("${spring.profiles.active:dev}")
     private String activeProfiles;
@@ -70,7 +72,8 @@ public class SecurityConfig {
             http.headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin));
         }
 
-        // Insert JWT extraction & verification filter
+        // Double-submit CSRF before JWT so cookie-session mutations fail fast
+        http.addFilterBefore(csrfCookieFilter, JwtAuthenticationFilter.class);
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -95,12 +98,13 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
-            "Authorization", 
-            "Content-Type", 
-            "X-User-Id", 
-            "X-Requested-With", 
+            "Authorization",
+            "Content-Type",
+            "X-User-Id",
+            "X-Requested-With",
             "X-Idempotency-Key",
-            "X-Subscription-Sync-Secret"
+            "X-Subscription-Sync-Secret",
+            "X-CSRF-Token"
         ));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
