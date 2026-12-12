@@ -5,6 +5,18 @@ import {
   cn,
   transactionCurrency,
 } from '../lib/utils';
+import {
+  MONEY_ZERO,
+  absMoney,
+  addMoney,
+  chartCoordinate,
+  cmpMoney,
+  moneyText,
+  mulMoney,
+  ratio,
+  subMoney,
+  sumMoney,
+} from '../lib/money';
 import { motion } from 'motion/react';
 import {
   TrendingUp, Wallet, CreditCard, Target, ArrowUpRight, ArrowDownRight, Sparkles, BarChart3, Eye, EyeOff,
@@ -39,10 +51,19 @@ export function Dashboard() {
 
   const lensCurrency = dashboardDisplayLens;
 
-  const chartSym = formatCurrency(0, lensCurrency).replace(/[0-9.,\s\-]/g, '');
+  const chartSym = formatCurrency(MONEY_ZERO, lensCurrency).replace(/[0-9.,\s\-]/g, '');
 
-  const baseNode = netWorthByCurrency[lensCurrency] || { income: 0, expenses: 0, total: 0, assets: 0, liabilities: 0, change: 0 };
-  const sr = baseNode.income > 0 ? ((baseNode.income - baseNode.expenses) / baseNode.income) * 100 : 0;
+  const baseNode = netWorthByCurrency[lensCurrency] ?? {
+    income: MONEY_ZERO,
+    expenses: MONEY_ZERO,
+    total: MONEY_ZERO,
+    assets: MONEY_ZERO,
+    liabilities: MONEY_ZERO,
+    change: 0,
+  };
+  const sr = cmpMoney(baseNode.income, MONEY_ZERO) > 0
+    ? ratio(subMoney(baseNode.income, baseNode.expenses), baseNode.income) * 100
+    : 0;
 
   const inLensCc = (t: (typeof transactions)[number]) =>
     transactionCurrency(t, lensCurrency) === lensCurrency;
@@ -50,42 +71,54 @@ export function Dashboard() {
   const catSpend = transactions
     .filter((t) => t.type === 'expense' && inLensCc(t))
     .reduce((a, t) => {
-      a[t.category] = (a[t.category] || 0) + t.amount;
+      a[t.category] = addMoney(a[t.category] || MONEY_ZERO, t.amount || MONEY_ZERO);
       return a;
-    }, {} as Record<string, number>);
-  const pie = Object.entries(catSpend).sort((a, b) => b[1] - a[1]).map(([name, value]) => ({ name, value }));
+    }, {} as Record<string, string>);
+  const pie = Object.entries(catSpend)
+    .sort((a, b) => cmpMoney(b[1], a[1]))
+    .map(([name, exact]) => ({ name, value: chartCoordinate(exact), exact }));
 
   const trend = (() => {
-    const months: { m: string; inc: number; exp: number }[] = [];
+    const months: { m: string; inc: number; exp: number; incExact: string; expExact: string }[] = [];
     for (let i = 3; i >= 0; i--) {
       const d = new Date();
       d.setMonth(d.getMonth() - i);
       const label = d.toLocaleString('default', { month: 'short' });
       const mo = d.getMonth();
       const yr = d.getFullYear();
-      const inc = transactions
-        .filter((t) => {
-          const td = new Date(t.date);
-          return (
-            t.type === 'income' &&
-            td.getMonth() === mo &&
-            td.getFullYear() === yr &&
-            inLensCc(t)
-          );
-        })
-        .reduce((s, t) => s + Math.abs(t.amount), 0);
-      const exp = transactions
-        .filter((t) => {
-          const td = new Date(t.date);
-          return (
-            t.type === 'expense' &&
-            td.getMonth() === mo &&
-            td.getFullYear() === yr &&
-            inLensCc(t)
-          );
-        })
-        .reduce((s, t) => s + Math.abs(t.amount), 0);
-      months.push({ m: label, inc, exp });
+      const incExact = sumMoney(
+        transactions
+          .filter((t) => {
+            const td = new Date(t.date);
+            return (
+              t.type === 'income' &&
+              td.getMonth() === mo &&
+              td.getFullYear() === yr &&
+              inLensCc(t)
+            );
+          })
+          .map((t) => absMoney(t.amount || MONEY_ZERO)),
+      );
+      const expExact = sumMoney(
+        transactions
+          .filter((t) => {
+            const td = new Date(t.date);
+            return (
+              t.type === 'expense' &&
+              td.getMonth() === mo &&
+              td.getFullYear() === yr &&
+              inLensCc(t)
+            );
+          })
+          .map((t) => absMoney(t.amount || MONEY_ZERO)),
+      );
+      months.push({
+        m: label,
+        inc: chartCoordinate(incExact),
+        exp: chartCoordinate(expExact),
+        incExact,
+        expExact,
+      });
     }
     return months;
   })();
@@ -94,22 +127,14 @@ export function Dashboard() {
     (i) => investmentPortfolioCurrency(i) === lensCurrency
   );
 
-  const invVal = investmentsInLens.reduce((s, i) => {
-    const val = (typeof i.quantity === 'number' && typeof i.currentPrice === 'number') 
-      ? (i.quantity * i.currentPrice) 
-      : (((i as unknown) as Record<string, unknown>).currentValue as number) || 0;
-    return s + (Number(val) || 0);
-  }, 0);
-  
-  const invCost = investmentsInLens.reduce((s, i) => {
-    const cost = (typeof i.quantity === 'number' && typeof i.averagePrice === 'number')
-      ? (i.quantity * i.averagePrice)
-      : (((i as unknown) as Record<string, unknown>).amount as number) || 0;
-    return s + (Number(cost) || 0);
-  }, 0);
-
-  const invGain = invVal - invCost;
-  const invPct = invCost > 0 ? (invGain / invCost) * 100 : 0;
+  const invVal = sumMoney(
+    investmentsInLens.map((i) => mulMoney(i.quantity || MONEY_ZERO, i.currentPrice || MONEY_ZERO)),
+  );
+  const invCost = sumMoney(
+    investmentsInLens.map((i) => mulMoney(i.quantity || MONEY_ZERO, i.averagePrice || MONEY_ZERO)),
+  );
+  const invGain = subMoney(invVal, invCost);
+  const invPct = cmpMoney(invCost, MONEY_ZERO) > 0 ? ratio(invGain, invCost) * 100 : 0;
   const budgetsInLens = budgets.filter(
     (b) => (b.currency || 'INR').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) === lensCurrency
   );
@@ -193,7 +218,7 @@ export function Dashboard() {
           </div>
           <p className="text-xs sm:text-sm text-emerald-100 font-medium">Total Balance</p>
           {renderStackedValues(
-            [formatCurrency(netWorthByCurrency[lensCurrency]?.assets ?? 0, lensCurrency)],
+            [formatCurrency(netWorthByCurrency[lensCurrency]?.assets ?? MONEY_ZERO, lensCurrency)],
             'text-2xl sm:text-3xl', 'text-xl', true
           )}
           {(netWorthByCurrency[lensCurrency]?.change ?? 0) !== 0 && (
@@ -207,7 +232,7 @@ export function Dashboard() {
           <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-xl sm:rounded-2xl bg-blue-50 text-blue-500 mb-3"><TrendingUp className="h-4 w-4 sm:h-5 sm:w-5" /></div>
           <p className="text-xs sm:text-sm text-slate-400 font-medium">Income</p>
           {renderStackedValues(
-            [formatCurrency(netWorthByCurrency[lensCurrency]?.income ?? 0, lensCurrency)],
+            [formatCurrency(netWorthByCurrency[lensCurrency]?.income ?? MONEY_ZERO, lensCurrency)],
             'text-lg sm:text-2xl text-slate-900', 'text-base text-slate-900'
           )}
         </motion.div>
@@ -218,7 +243,7 @@ export function Dashboard() {
           <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-xl sm:rounded-2xl bg-rose-50 text-rose-500 mb-3"><CreditCard className="h-4 w-4 sm:h-5 sm:w-5" /></div>
           <p className="text-xs sm:text-sm text-slate-400 font-medium">Expenses</p>
           {renderStackedValues(
-            [formatCurrency(netWorthByCurrency[lensCurrency]?.expenses ?? 0, lensCurrency)],
+            [formatCurrency(netWorthByCurrency[lensCurrency]?.expenses ?? MONEY_ZERO, lensCurrency)],
             'text-lg sm:text-2xl text-slate-900', 'text-base text-slate-900'
           )}
         </motion.div>
@@ -229,7 +254,7 @@ export function Dashboard() {
           <div className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-xl sm:rounded-2xl bg-white/20 mb-3"><Target className="h-4 w-4 sm:h-5 sm:w-5" /></div>
           <p className="text-xs sm:text-sm text-violet-100 font-medium">Net Worth</p>
           {renderStackedValues(
-            [formatCurrency(netWorthByCurrency[lensCurrency]?.total ?? 0, lensCurrency)],
+            [formatCurrency(netWorthByCurrency[lensCurrency]?.total ?? MONEY_ZERO, lensCurrency)],
             'text-2xl sm:text-3xl', 'text-xl', true
           )}
         </motion.div>
@@ -259,7 +284,11 @@ export function Dashboard() {
               <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
               <XAxis dataKey="m" stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
               <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} tickFormatter={v => `${chartSym}${v/1000}k`} width={48} />
-              <Tooltip contentStyle={{ background: 'rgba(15,23,42,0.92)', border: 'none', borderRadius: 12, boxShadow: '0 8px 24px rgba(0,0,0,.2)', fontSize: 12 }} itemStyle={{ color: '#fff' }} labelStyle={{ color: '#94a3b8' }} formatter={(v) => formatCurrency(Number(v), lensCurrency)} />
+              <Tooltip contentStyle={{ background: 'rgba(15,23,42,0.92)', border: 'none', borderRadius: 12, boxShadow: '0 8px 24px rgba(0,0,0,.2)', fontSize: 12 }} itemStyle={{ color: '#fff' }} labelStyle={{ color: '#94a3b8' }} formatter={(v, name, item) => {
+                const row = item?.payload;
+                const exact = name === 'Income' ? row?.incExact : row?.expExact;
+                return formatCurrency(typeof exact === 'string' ? exact : moneyText(v), lensCurrency);
+              }} />
               <Area type="monotone" dataKey="inc" name="Income" stroke="#10B981" strokeWidth={2} fill="url(#ig)" dot={{ r: 3, fill: '#10B981', strokeWidth: 2, stroke: '#fff' }} />
               <Area type="monotone" dataKey="exp" name="Expenses" stroke="#F43F5E" strokeWidth={2} fill="url(#eg)" dot={{ r: 3, fill: '#F43F5E', strokeWidth: 2, stroke: '#fff' }} />
             </AreaChart>
@@ -278,7 +307,10 @@ export function Dashboard() {
                   <Pie data={pie} cx="50%" cy="50%" innerRadius={32} outerRadius={55} paddingAngle={2} dataKey="value" strokeWidth={0}>
                     {pie.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                   </Pie>
-                  <Tooltip formatter={v => formatCurrency(Number(v), lensCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.92)', border: 'none', borderRadius: 10, fontSize: 12 }} itemStyle={{ color: '#fff' }} />
+                  <Tooltip formatter={(v, _name, item) => {
+                    const exact = item?.payload?.exact;
+                    return formatCurrency(typeof exact === 'string' ? exact : moneyText(v), lensCurrency);
+                  }} contentStyle={{ background: 'rgba(15,23,42,0.92)', border: 'none', borderRadius: 10, fontSize: 12 }} itemStyle={{ color: '#fff' }} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
@@ -289,7 +321,7 @@ export function Dashboard() {
               pie.slice(0, 5).map((d, i) => (
                 <div key={d.name} className="flex items-center justify-between text-xs sm:text-sm gap-2">
                   <div className="flex items-center gap-1.5 min-w-0"><div className="h-2 w-2 rounded-full flex-shrink-0" style={{ backgroundColor: COLORS[i % COLORS.length] }} /><span className="text-slate-500 font-medium truncate">{d.name}</span></div>
-                  <span className="font-bold text-slate-900 tabular-nums flex-shrink-0">{formatCurrency(d.value, lensCurrency)}</span>
+                  <span className="font-bold text-slate-900 tabular-nums flex-shrink-0">{formatCurrency(d.exact, lensCurrency)}</span>
                 </div>
               ))
               )}
@@ -350,7 +382,11 @@ export function Dashboard() {
               <p className="text-sm text-slate-400 text-center py-6 font-medium">No budgets in {lensCurrency}</p>
             ) : (
             budgetsInLens.slice(0, 5).map(b => {
-              const pct = Math.min((b.spent / b.limit) * 100, 100);
+              const limit = b.limit || MONEY_ZERO;
+              const spent = b.spent || MONEY_ZERO;
+              const pct = cmpMoney(limit, MONEY_ZERO) > 0
+                ? Math.min(ratio(spent, limit) * 100, 100)
+                : (cmpMoney(spent, MONEY_ZERO) > 0 ? 100 : 0);
               return (
                 <div key={b.id}>
                   <div className="flex items-center justify-between mb-1">

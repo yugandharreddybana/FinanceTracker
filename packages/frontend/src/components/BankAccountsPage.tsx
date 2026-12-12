@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency, cn, sanitizeFinanceText } from '../lib/utils';
+import { MONEY_ZERO, absMoney, cmpMoney, moneyText } from '../lib/money';
 import { motion, AnimatePresence } from 'motion/react';
 import { Wallet, CreditCard, TrendingUp, Building2, Plus, X, Pencil, Trash2 } from 'lucide-react';
 import type { BankAccount } from '../types';
@@ -19,22 +20,25 @@ export function BankAccountsPage() {
 
   const currencies = Object.keys(netWorthByCurrency || {});
   const displayCurrencies = currencies.filter(c =>
-    netWorthByCurrency[c].assets > 0 || netWorthByCurrency[c].liabilities > 0
+    cmpMoney(netWorthByCurrency[c].assets || MONEY_ZERO, MONEY_ZERO) > 0 ||
+    cmpMoney(netWorthByCurrency[c].liabilities || MONEY_ZERO, MONEY_ZERO) > 0
   );
   const finalCurrencies = displayCurrencies.length > 0 ? displayCurrencies : ['INR'];
+  const creditValues = finalCurrencies.flatMap(c => {
+    const liabilities = netWorthByCurrency[c]?.liabilities || MONEY_ZERO;
+    return cmpMoney(liabilities, MONEY_ZERO) > 0 ? [formatCurrency(liabilities, c)] : [];
+  });
 
   const stats = [
     {
       label: 'Total Balance',
-      values: finalCurrencies.map(c => formatCurrency(netWorthByCurrency[c]?.assets || 0, c)),
+      values: finalCurrencies.map(c => formatCurrency(netWorthByCurrency[c]?.assets || MONEY_ZERO, c)),
       gradient: 'from-emerald-500 to-teal-600',
       icon: Wallet
     },
     {
       label: 'Credit Outstanding',
-      values: finalCurrencies.some(c => (netWorthByCurrency[c]?.liabilities || 0) > 0)
-        ? finalCurrencies.map(c => (netWorthByCurrency[c]?.liabilities || 0) > 0 ? formatCurrency(netWorthByCurrency[c].liabilities, c) : null).filter(Boolean) as string[]
-        : [formatCurrency(0, 'INR')],
+      values: creditValues.length > 0 ? creditValues : [formatCurrency(MONEY_ZERO, 'INR')],
       gradient: 'from-rose-500 to-pink-600',
       icon: CreditCard
     },
@@ -53,7 +57,7 @@ export function BankAccountsPage() {
     const name = sanitizeFinanceText(formData.get('name'));
     const bank = sanitizeFinanceText(formData.get('bank')) || 'Other Bank';
     const type = String(formData.get('type') || 'Savings') as BankAccount['type'];
-    const balance = Number(formData.get('balance')) || 0;
+    const balance = moneyText(formData.get('balance'));
     const currency = sanitizeFinanceText(formData.get('currency')) || 'INR';
 
     if (editing) {
@@ -173,7 +177,7 @@ export function BankAccountsPage() {
               <p className="font-bold text-slate-800 text-lg">{acc.name}</p>
               <p className="text-sm text-slate-400 mt-0.5">{acc.bank}</p>
               <p className={cn('text-3xl font-black mt-4', isCredit ? 'text-rose-500' : 'text-slate-900')}>
-                {isCredit && '-'}{formatCurrency(Math.abs(acc.balance), acc.currency)}
+                {isCredit && '-'}{formatCurrency(absMoney(acc.balance || MONEY_ZERO), acc.currency)}
               </p>
             </motion.div>
           );

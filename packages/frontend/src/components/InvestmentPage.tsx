@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency, formatDate, cn } from '../lib/utils';
+import { MONEY_ZERO, addMoney, chartCoordinate, cmpMoney, moneyText, mulMoney, ratio, subMoney, sumMoney } from '../lib/money';
 import { motion, AnimatePresence } from 'motion/react';
 import { TrendingUp, TrendingDown, Briefcase, BarChart3, Coins, Landmark, Plus, Trash } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
@@ -17,17 +18,18 @@ export function InvestmentPage() {
 
   const currency = userProfile.preferences?.currency || 'INR';
 
-  const totalInvested = investments.reduce((s, i) => s + i.quantity * i.averagePrice, 0);
-  const currentValue = investments.reduce((s, i) => s + i.quantity * i.currentPrice, 0);
-  const totalGain = currentValue - totalInvested;
-  const gainPct = totalInvested > 0 ? (totalGain / totalInvested) * 100 : 0;
+  const totalInvested = sumMoney(investments.map(i => mulMoney(i.quantity || MONEY_ZERO, i.averagePrice || MONEY_ZERO)));
+  const currentValue = sumMoney(investments.map(i => mulMoney(i.quantity || MONEY_ZERO, i.currentPrice || MONEY_ZERO)));
+  const totalGain = subMoney(currentValue, totalInvested);
+  const gainUp = cmpMoney(totalGain, MONEY_ZERO) >= 0;
+  const gainPct = cmpMoney(totalInvested, MONEY_ZERO) > 0 ? ratio(totalGain, totalInvested) * 100 : 0;
 
   const byType = investments.reduce((acc, i) => {
-    const v = i.quantity * i.currentPrice;
-    acc[i.type] = (acc[i.type] || 0) + v;
+    const v = mulMoney(i.quantity || MONEY_ZERO, i.currentPrice || MONEY_ZERO);
+    acc[i.type] = addMoney(acc[i.type] || MONEY_ZERO, v);
     return acc;
-  }, {} as Record<string, number>);
-  const pieData = Object.entries(byType).map(([type, value]) => ({ name: TYPE_LABELS[type] || type, value }));
+  }, {} as Record<string, string>);
+  const pieData = Object.entries(byType).map(([type, exact]) => ({ name: TYPE_LABELS[type] || type, value: chartCoordinate(exact), exact }));
 
   return (
     <div data-testid="page-investments" className="p-4 md:p-8 max-w-[1400px] mx-auto space-y-6">
@@ -48,8 +50,8 @@ export function InvestmentPage() {
         {[
           { label: 'Invested', value: formatCurrency(totalInvested, currency), icon: Briefcase, gradient: 'from-blue-500 to-indigo-600' },
           { label: 'Current Value', value: formatCurrency(currentValue, currency), icon: BarChart3, gradient: 'from-violet-500 to-purple-600' },
-          { label: 'Returns', value: `${totalGain >= 0 ? '+' : ''}${formatCurrency(totalGain, currency)}`, icon: totalGain >= 0 ? TrendingUp : TrendingDown, gradient: totalGain >= 0 ? 'from-emerald-500 to-teal-600' : 'from-rose-500 to-pink-600' },
-          { label: 'Return %', value: `${gainPct >= 0 ? '+' : ''}${gainPct.toFixed(2)}%`, icon: totalGain >= 0 ? TrendingUp : TrendingDown, gradient: totalGain >= 0 ? 'from-emerald-500 to-teal-600' : 'from-rose-500 to-pink-600' },
+          { label: 'Returns', value: `${gainUp ? '+' : ''}${formatCurrency(totalGain, currency)}`, icon: gainUp ? TrendingUp : TrendingDown, gradient: gainUp ? 'from-emerald-500 to-teal-600' : 'from-rose-500 to-pink-600' },
+          { label: 'Return %', value: `${gainPct >= 0 ? '+' : ''}${gainPct.toFixed(2)}%`, icon: gainUp ? TrendingUp : TrendingDown, gradient: gainUp ? 'from-emerald-500 to-teal-600' : 'from-rose-500 to-pink-600' },
         ].map((s, i) => (
           <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }}
             className={`rounded-3xl bg-gradient-to-br ${s.gradient} p-6 text-white shadow-xl relative overflow-hidden`}>
@@ -69,7 +71,10 @@ export function InvestmentPage() {
             <ResponsiveContainer width="55%" height={200}>
               <PieChart><Pie data={pieData} cx="50%" cy="50%" innerRadius={45} outerRadius={80} paddingAngle={3} dataKey="value" strokeWidth={0}>
                 {pieData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-              </Pie><Tooltip formatter={(v) => formatCurrency(Number(v), currency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} /></PieChart>
+              </Pie><Tooltip formatter={(v, _name, item) => {
+                const exact = item?.payload?.exact;
+                return formatCurrency(typeof exact === 'string' ? exact : moneyText(v), currency);
+              }} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} /></PieChart>
             </ResponsiveContainer>
             <div className="space-y-2.5">
               {pieData.map((d, i) => (
@@ -99,10 +104,11 @@ export function InvestmentPage() {
           <div className="p-10 text-center text-slate-500 text-sm">No investments yet. Add your first position to track allocation and returns.</div>
         ) : (
           investments.map((inv, i) => {
-            const total = inv.quantity * inv.currentPrice;
-            const cost = inv.quantity * inv.averagePrice;
-            const gain = total - cost;
-            const pct = cost > 0 ? (gain / cost) * 100 : 0;
+            const total = mulMoney(inv.quantity || MONEY_ZERO, inv.currentPrice || MONEY_ZERO);
+            const cost = mulMoney(inv.quantity || MONEY_ZERO, inv.averagePrice || MONEY_ZERO);
+            const gain = subMoney(total, cost);
+            const holdingUp = cmpMoney(gain, MONEY_ZERO) >= 0;
+            const pct = cmpMoney(cost, MONEY_ZERO) > 0 ? ratio(gain, cost) * 100 : 0;
             const Icon = TYPE_ICONS[inv.type] || BarChart3;
             const invCurrency = inv.currency || currency;
             return (
@@ -122,8 +128,8 @@ export function InvestmentPage() {
                 <div className="flex items-center gap-4">
                   <div className="text-right">
                     <p className="font-bold text-slate-900">{formatCurrency(total, invCurrency)}</p>
-                    <p className={cn('text-sm font-semibold', gain >= 0 ? 'text-emerald-600' : 'text-rose-500')}>
-                      {gain >= 0 ? '+' : ''}{formatCurrency(gain, invCurrency)} ({pct.toFixed(1)}%)
+                    <p className={cn('text-sm font-semibold', holdingUp ? 'text-emerald-600' : 'text-rose-500')}>
+                      {holdingUp ? '+' : ''}{formatCurrency(gain, invCurrency)} ({pct.toFixed(1)}%)
                     </p>
                   </div>
                   <button type="button"

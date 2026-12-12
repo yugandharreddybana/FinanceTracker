@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency, formatDate, sanitizeFinanceText } from '../lib/utils';
+import { MONEY_ZERO, addMoney, cmpMoney, moneyText, ratio, subMoney, sumMoney } from '../lib/money';
 import { motion, AnimatePresence } from 'motion/react';
 import { Target, TrendingUp, Calendar, Plus, Zap, X, Flag, Pencil, Trash2 } from 'lucide-react';
 import type { SavingsGoal } from '../types';
@@ -12,9 +13,9 @@ export function SavingsPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editing, setEditing] = useState<SavingsGoal | null>(null);
 
-  const totalTarget = savingsGoals.reduce((s, g) => s + g.target, 0);
-  const totalSaved = savingsGoals.reduce((s, g) => s + g.current, 0);
-  const overallPct = totalTarget > 0 ? (totalSaved / totalTarget) * 100 : 0;
+  const totalTarget = sumMoney(savingsGoals.map(g => g.target || MONEY_ZERO));
+  const totalSaved = sumMoney(savingsGoals.map(g => g.current || MONEY_ZERO));
+  const overallPct = cmpMoney(totalTarget, MONEY_ZERO) > 0 ? ratio(totalSaved, totalTarget) * 100 : 0;
 
   const goalCurrency = userProfile.preferences?.currency || 'INR';
 
@@ -22,7 +23,7 @@ export function SavingsPage() {
     if (!addAmount) return;
     const goal = savingsGoals.find(g => g.id === id);
     if (goal) {
-      updateSavingsGoal(id, { current: goal.current + parseFloat(addAmount) });
+      updateSavingsGoal(id, { current: addMoney(goal.current || MONEY_ZERO, moneyText(addAmount)) });
     }
     setAddAmount('');
     setSelectedGoal(null);
@@ -33,7 +34,7 @@ export function SavingsPage() {
   const submitEdit = (formData: FormData) => {
     if (!editing) return;
     const name = sanitizeFinanceText(formData.get('name'));
-    const target = Number(formData.get('target')) || 0;
+    const target = moneyText(formData.get('target'));
     const emoji = sanitizeFinanceText(formData.get('emoji')) || '🎯';
     const deadlineRaw = formData.get('deadline') as string;
     const deadline = deadlineRaw ? deadlineRaw : undefined;
@@ -89,8 +90,8 @@ export function SavingsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {savingsGoals.map((g, i) => {
-          const pct = g.target > 0 ? (g.current / g.target) * 100 : 0;
-          const remaining = g.target - g.current;
+          const pct = cmpMoney(g.target || MONEY_ZERO, MONEY_ZERO) > 0 ? ratio(g.current || MONEY_ZERO, g.target) * 100 : 0;
+          const remaining = subMoney(g.target || MONEY_ZERO, g.current || MONEY_ZERO);
           const daysLeft = g.deadline ? Math.max(0, Math.ceil((new Date(g.deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24))) : 0;
           const gc = g.currency || goalCurrency;
 
@@ -233,8 +234,8 @@ export function SavingsPage() {
                     addSavingsGoal({
                       id: crypto.randomUUID(),
                       name: sanitizeFinanceText(formData.get('name')),
-                      target: Number(formData.get('target')) || 0,
-                      current: 0,
+                      target: moneyText(formData.get('target')),
+                      current: MONEY_ZERO,
                       deadline: (formData.get('deadline') as string) || undefined,
                       emoji: sanitizeFinanceText(formData.get('emoji')) || '🎯',
                       currency: goalCurrency,

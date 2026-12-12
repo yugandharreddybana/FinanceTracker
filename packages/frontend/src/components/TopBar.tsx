@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { formatCurrency } from '../lib/utils';
+import { MONEY_ZERO } from '../lib/money';
 import { useFinance } from '../context/FinanceContext';
 import {
   Search, Bell, ChevronRight, Plus, Menu,
@@ -63,8 +64,8 @@ export function TopBar({
 
   const barCurrency = dashboardDisplayLens;
   const barNode = netWorthByCurrency[barCurrency];
-  const income = barNode?.income ?? 0;
-  const expenses = barNode?.expenses ?? 0;
+  const income = barNode?.income ?? MONEY_ZERO;
+  const expenses = barNode?.expenses ?? MONEY_ZERO;
 
   const initials = userProfile.name.split(' ').map((n) => n[0]).join('').toUpperCase();
 
