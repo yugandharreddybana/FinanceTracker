@@ -369,3 +369,82 @@ model LoginLockout {
   @@map("login_lockouts")
   @@schema("finance_app")
 }
+
+model LedgerAccount {
+  id          String   @id @db.VarChar(255)
+  userId      String   @map("user_id") @db.VarChar(255)
+  code        String   @db.VarChar(255)
+  class       String   @db.VarChar(32)
+  name        String   @db.VarChar(255)
+  currency    String   @db.VarChar(10)
+  deleted     Boolean  @default(false)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_ledger_accounts_user_id")
+  @@unique([userId, code], map: "uq_ledger_accounts_user_code")
+  @@map("ledger_accounts")
+  @@schema("finance_app")
+}
+
+model JournalEntry {
+  id            String     @id @db.VarChar(255)
+  userId        String     @map("user_id") @db.VarChar(255)
+  entryDate     DateTime   @map("entry_date") @db.Timestamptz(6)
+  sourceType    String     @map("source_type") @db.VarChar(32)
+  sourceId      String?    @map("source_id") @db.VarChar(255)
+  memo          String?    @db.Text
+  currency      String     @db.VarChar(10)
+  contentSha256 String     @map("content_sha256") @db.VarChar(64)
+  calculationId String?    @map("calculation_id") @db.VarChar(255)
+  reversalOf    String?    @map("reversal_of") @db.VarChar(255)
+  sourceTypeOrig String?   @map("source_type_orig") @db.VarChar(32)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines         JournalLine[]
+
+  @@index([userId], map: "idx_journal_entries_user_id")
+  @@index([entryDate], map: "idx_journal_entries_entry_date")
+  @@index([sourceType, sourceId], map: "idx_journal_entries_source")
+  @@map("journal_entries")
+  @@schema("finance_app")
+}
+
+model JournalLine {
+  id        String   @id @db.VarChar(255)
+  entry     JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  entryId   String   @map("entry_id") @db.VarChar(255)
+  lineNo    Int      @map("line_no")
+  side      String   @db.VarChar(8)
+  accountCode String   @map("account_code") @db.VarChar(255)
+  amount    Decimal  @db.Decimal(18, 4)
+  currency  String   @db.VarChar(10)
+
+  @@index([entryId], map: "idx_journal_lines_entry_id")
+  @@map("journal_lines")
+  @@schema("finance_app")
+}
+
+model CalculationRun {
+  id           String   @id @db.VarChar(255)
+  domain       String   @db.VarChar(64)
+  formulaVersion String   @map("formula_version") @db.VarChar(64)
+  resultJson   Json     @map("result_json")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([domain], map: "idx_calculation_runs_domain")
+  @@map("calculation_runs")
+  @@schema("finance_app")
+}
+
+model NetWorthSnapshot {
+  id          String   @id @db.VarChar(255)
+  userId      String   @map("user_id") @db.VarChar(255)
+  snapshotDate DateTime @map("snapshot_date") @db.Timestamptz(6)
+  totalNetWorth Decimal @map("total_net_worth") @db.Decimal(18, 4)
+  currency    String   @db.VarChar(10)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_net_worth_snapshots_user_id")
+  @@map("net_worth_snapshots")
+  @@schema("finance_app")
+}

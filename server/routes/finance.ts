@@ -175,6 +175,20 @@ async function updateProfile(userId: string, body: Record<string, unknown>) {
 
 const mcpClients = new Map<string, { userId: string; res: import("express").Response }>();
 
+router.get("/journal", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const limit = Math.min(Math.max(parseInt(String(req.query?.limit ?? "50"), 10), 1), 200);
+  const entries = await ledger.listJournalEntries(user.uid);
+  res.json({ entries: entries.slice(0, limit) });
+}));
+
+router.get("/journal/:id", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const entry = await ledger.getJournalEntry(user.uid, assertId(req.params.id));
+  res.json(entry);
+}));
+
+
 router.get("/mcp/sse", (req, res) => {
   const user = req.user;
   if (!user) {

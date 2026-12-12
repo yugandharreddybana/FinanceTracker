@@ -268,6 +268,7 @@ export async function createTransaction(userId: string, input: Record<string, un
         await applyBalance(tx, stored, 1);
         await applyBudget(tx, stored, 1);
         if (stored.savingsGoalId) await recalcGoal(tx, stored.savingsGoalId);
+        await postTransactionJournal(tx, userId, stored, null);
         return presentTx(saved);
       }),
     );
@@ -289,6 +290,19 @@ export async function updateTransaction(userId: string, id: string, input: Recor
       const oldGoal = current.savingsGoalId;
       await applyBalance(tx, current, -1);
       await applyBudget(tx, current, -1);
+
+      // Reverse the original journal entry
+      const existingEntry = await tx.journalEntry.findFirst({
+        where: { userId, sourceType: "TRANSACTION", sourceId: id, reversalOf: null },
+      });
+      if (existingEntry) {
+        await tx.journalEntry.update({
+          where: { id: existingEntry.id },
+          data: { sourceTypeOrig: existingEntry.sourceType, sourceType: "TRANSACTION_SUPERSEDED" },
+        });
+        await reverseEntry(tx, userId, existingEntry.id, id, `Superseded by update of ${id}`);
+      }
+
       const next = await prepareRow(tx, userId, input, current);
       const saved = await tx.transaction.update({
         where: { id },
@@ -310,6 +324,7 @@ export async function updateTransaction(userId: string, id: string, input: Recor
       await applyBudget(tx, saved, 1);
       if (oldGoal) await recalcGoal(tx, oldGoal);
       if (saved.savingsGoalId && saved.savingsGoalId !== oldGoal) await recalcGoal(tx, saved.savingsGoalId);
+      await postTransactionJournal(tx, userId, saved, null);
       return presentTx(saved);
     }),
   );
@@ -323,6 +338,19 @@ export async function deleteTransaction(userId: string, id: string): Promise<voi
       const goal = current.savingsGoalId;
       await applyBalance(tx, current, -1);
       await applyBudget(tx, current, -1);
+
+      // Reverse and supersede the journal entry
+      const existingEntry = await tx.journalEntry.findFirst({
+        where: { userId, sourceType: "TRANSACTION", sourceId: id, reversalOf: null },
+      });
+      if (existingEntry) {
+        await tx.journalEntry.update({
+          where: { id: existingEntry.id },
+          data: { sourceTypeOrig: existingEntry.sourceType, sourceType: "TRANSACTION_SUPERSEDED" },
+        });
+        await reverseEntry(tx, userId, existingEntry.id, id, `Reversed on delete of ${id}`);
+      }
+
       await tx.transaction.delete({ where: { id } });
       if (goal) await recalcGoal(tx, goal);
     }),
@@ -395,4 +423,275 @@ export async function syncTransactions(userId: string, incoming: Record<string, 
 export async function sumGoal(goalId: string): Promise<string> {
   const rows = await db().transaction.findMany({ where: { savingsGoalId: goalId, status: { not: "VOIDED" } } });
   return sum(rows.map((row) => row.amount?.toString() || "0"), 4);
+}
+
+// ── Journal (Sub-Phase 1.2) ──────────────────────────────────────────────
+
+interface JournalLineInput {
+  lineNo: number;
+  side: "DEBIT" | "CREDIT";
+  accountCode: string;
+  amount: string;
+  currency: string;
+}
+
+function contentSha256(payload: string): string {
+  return crypto.createHash("sha256").update(payload).digest("hex");
+}
+
+function journalId(): string {
+  return `jrn_${crypto.randomBytes(22).toString("base64url")}`;
+}
+
+async function ensureLedgerAccount(tx: TxClient, userId: string, code: string, cls: string, name: string, currency: string): Promise<string> {
+  let existing = await tx.ledgerAccount.findFirst({ where: { userId, code } });
+  if (existing) return existing.id;
+  const id = `acct_${crypto.randomBytes(16).toString("base64url")}`;
+  await tx.ledgerAccount.create({
+    data: { id, userId, code, class: cls, name, currency },
+  });
+  return id;
+}
+
+async function postJournalEntry(
+  tx: TxClient,
+  userId: string,
+  entryDate: Date,
+  sourceType: string,
+  sourceId: string | null,
+  memo: string | null,
+  currency: string,
+  lines: JournalLineInput[],
+  calculationId: string | null,
+  reversalOf: string | null,
+): Promise<string> {
+  if (lines.length === 0) throw new HttpError(400, "Journal entry has no lines");
+
+  const debitSum = lines.filter((l) => l.side === "DEBIT").reduce((acc, l) => acc.add(l.amount), new Decimal("0"));
+  const creditSum = lines.filter((l) => l.side === "CREDIT").reduce((acc, l) => acc.add(l.amount), new Decimal("0"));
+  if (!debitSum.eq(creditSum)) throw new HttpError(400, "Journal entry is not balanced");
+
+  const currencies = new Set(lines.map((l) => l.currency));
+  if (currencies.size !== 1 || !currencies.has(currency)) throw new HttpError(400, "Journal lines must all use the entry currency");
+
+  const entryId = journalId();
+  const shaPayload = `v1|${userId}|${sourceType}|${sourceId ?? ""}|${entryDate.toISOString()}|${currency}|${lines.map((l) => `${l.lineNo}:${l.side}:${l.accountCode}:${l.amount}`).join("|")}`;
+  const sha = contentSha256(shaPayload);
+
+  const calcId = `calc_journal_post_${new Date().toISOString().slice(0, 8).replace(/-/g, "")}_${crypto.randomBytes(4).toString("hex")}`;
+  await tx.calculationRun.create({
+    data: {
+      id: calcId,
+      domain: "journal_post",
+      formulaVersion: "journal_post_v1",
+      resultJson: { debit: money(debitSum, 4), credit: money(creditSum, 4), formula: "journal_post_v1" },
+    },
+  });
+
+  await tx.journalEntry.create({
+    data: {
+      id: entryId,
+      userId,
+      entryDate,
+      sourceType,
+      sourceId,
+      memo,
+      currency,
+      contentSha256: sha,
+      calculationId: calcId,
+      reversalOf,
+    },
+  });
+
+  for (const line of lines) {
+    await tx.journalLine.create({
+      data: {
+        id: `line_${crypto.randomBytes(16).toString("base64url")}`,
+        entryId,
+        lineNo: line.lineNo,
+        side: line.side,
+        accountCode: line.accountCode,
+        amount: new Prisma.Decimal(line.amount),
+        currency: line.currency,
+      },
+    });
+  }
+
+  return entryId;
+}
+
+export async function reverseEntry(
+  tx: TxClient,
+  userId: string,
+  originalEntryId: string,
+  newSourceId: string | null,
+  memo: string | null,
+): Promise<string> {
+  const original = await tx.journalEntry.findUnique({ where: { id: originalEntryId }, include: { lines: true } });
+  if (!original) throw new HttpError(404, "Journal entry not found");
+  if (original.userId !== userId) throw new HttpError(403, "Not owned by user");
+
+  const reversalLines: JournalLineInput[] = original.lines.map((l, i) => ({
+    lineNo: i + 1,
+    side: l.side === "DEBIT" ? "CREDIT" : "DEBIT",
+    accountCode: l.accountCode,
+    amount: l.amount.toString(),
+    currency: l.currency,
+  }));
+
+  return postJournalEntry(
+    tx,
+    userId,
+    new Date(),
+    "TRANSACTION_REVERSAL",
+    originalEntryId,
+    memo ?? `Reversal of ${originalEntryId}`,
+    original.currency,
+    reversalLines,
+    null,
+    originalEntryId,
+  );
+}
+
+async function accountCodeFor(tx: TxClient, userId: string, code: string, cls: string, name: string, currency: string): Promise<string> {
+  return ensureLedgerAccount(tx, userId, code, cls, name, currency);
+}
+
+export async function postTransactionJournal(
+  tx: TxClient,
+  userId: string,
+  txRow: { id: string; amount: { toString(): string } | null; type: string | null; category: string | null; account: string | null; currency: string | null; transactionDate: Date | null; savingsGoalId: string | null },
+  reversalOf: string | null,
+): Promise<string | null> {
+  const amountRaw = txRow.amount?.toString() || "0";
+  const amt = new Decimal(amountRaw).abs();
+  if (amt.isZero()) return null;
+
+  const currency = txRow.currency || "INR";
+  const isExpense = (txRow.type || "expense").toLowerCase() === "expense";
+  const entryDate = txRow.transactionDate || new Date();
+
+  // Determine asset account code
+  let assetCode = "ASSET:BANK:SUSPENSE";
+  let assetName = "Suspense";
+  if (txRow.account) {
+    const bank = await tx.bankAccount.findFirst({ where: { id: txRow.account, userId } });
+    if (bank) {
+      assetCode = `ASSET:BANK:${bank.id}`;
+      assetName = bank.name;
+    }
+  }
+
+  const incomeCode = `INCOME:${txRow.category || "UNCATEGORIZED"}`;
+  const expenseCode = `EXPENSE:${txRow.category || "UNCATEGORIZED"}`;
+
+  await accountCodeFor(tx, userId, assetCode, "ASSET", assetName, currency);
+  await accountCodeFor(tx, userId, incomeCode, "INCOME", `Income: ${txRow.category || "UNCATEGORIZED"}`, currency);
+  await accountCodeFor(tx, userId, expenseCode, "EXPENSE", `Expense: ${txRow.category || "UNCATEGORIZED"}`, currency);
+
+  const price = money(amt, 4);
+
+  const lines: JournalLineInput[] = isExpense
+    ? [
+        { lineNo: 1, side: "DEBIT", accountCode: expenseCode, amount: price, currency },
+        { lineNo: 2, side: "CREDIT", accountCode: assetCode, amount: price, currency },
+      ]
+    : [
+        { lineNo: 1, side: "DEBIT", accountCode: assetCode, amount: price, currency },
+        { lineNo: 2, side: "CREDIT", accountCode: incomeCode, amount: price, currency },
+      ];
+
+  const memo = isExpense ? `Expense: ${txRow.category || "UNCATEGORIZED"}` : `Income: ${txRow.category || "UNCATEGORIZED"}`;
+  return postJournalEntry(tx, userId, entryDate, "TRANSACTION", txRow.id, memo, currency, lines, null, reversalOf);
+}
+
+export async function listJournalEntries(userId: string): Promise<unknown[]> {
+  const entries = await db().journalEntry.findMany({
+    where: { userId },
+    include: { lines: { orderBy: { lineNo: "asc" } } },
+    orderBy: { entryDate: "desc" },
+    take: 200,
+  });
+  return entries.map((e) => ({
+    id: e.id,
+    entryDate: e.entryDate,
+    sourceType: e.sourceType,
+    sourceId: e.sourceId,
+    memo: e.memo,
+    currency: e.currency,
+    contentSha256: e.contentSha256,
+    calculationId: e.calculationId,
+    reversalOf: e.reversalOf,
+    lines: e.lines.map((l) => ({
+      lineNo: l.lineNo,
+      side: l.side,
+      accountCode: l.accountCode,
+      amount: l.amount.toString(),
+      currency: l.currency,
+    })),
+  }));
+}
+
+export async function getJournalEntry(userId: string, id: string): Promise<unknown> {
+  const entry = await db().journalEntry.findFirst({
+    where: { id, userId },
+    include: { lines: { orderBy: { lineNo: "asc" } } },
+  });
+  if (!entry) throw new HttpError(404, "Journal entry not found");
+  return {
+    id: entry.id,
+    entryDate: entry.entryDate,
+    sourceType: entry.sourceType,
+    sourceId: entry.sourceId,
+    memo: entry.memo,
+    currency: entry.currency,
+    contentSha256: entry.contentSha256,
+    calculationId: entry.calculationId,
+    reversalOf: entry.reversalOf,
+    lines: entry.lines.map((l) => ({
+      lineNo: l.lineNo,
+      side: l.side,
+      accountCode: l.accountCode,
+      amount: l.amount.toString(),
+      currency: l.currency,
+    })),
+  };
+}
+
+export async function backfillJournalEntries(userId: string): Promise<{ created: number; skipped: number }> {
+  const transactions = await db().transaction.findMany({
+    where: { userId },
+    orderBy: { transactionDate: "asc" },
+  });
+
+  let created = 0;
+  let skipped = 0;
+
+  for (const row of transactions) {
+    const existing = await db().journalEntry.findFirst({
+      where: { userId, sourceType: "TRANSACTION", sourceId: row.id, reversalOf: null },
+    });
+    if (existing) {
+      skipped += 1;
+      continue;
+    }
+
+    const txRow = {
+      id: row.id,
+      amount: row.amount,
+      type: row.type,
+      category: row.category,
+      account: row.account,
+      currency: row.currency,
+      transactionDate: row.transactionDate,
+      savingsGoalId: row.savingsGoalId,
+    };
+
+    await db().$transaction(async (tx) => {
+      await postTransactionJournal(tx, userId, txRow, null);
+    });
+    created += 1;
+  }
+
+  return { created, skipped };
 }
