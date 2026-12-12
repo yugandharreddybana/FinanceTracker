@@ -2,14 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useFinance } from '../context/FinanceContext';
 import { ChevronDown } from 'lucide-react';
+import { formatCurrency } from '../lib/utils';
+import { addMoney, chartCoordinate, money, moneyText, MONEY_ZERO, subMoney, sumMoney } from '../lib/money';
 
-const CustomTooltip = ({ active, payload, currency }: any) => {
+const CustomTooltip = ({ active, payload, currency }: { active?: boolean; payload?: { value?: unknown; payload?: { day?: number } }[]; currency?: string }) => {
   if (active && payload && payload.length) {
     return (
       <div className="glass-card p-4 border-accent/20 bg-card/90 backdrop-blur-xl shadow-2xl">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-white/40 mb-2">Day {payload[0].payload.day}</p>
+        <p className="text-[10px] font-bold uppercase tracking-widest text-white/40 mb-2">Day {payload[0].payload?.day}</p>
         <div className="space-y-1">
-          <p className="text-lg font-bold font-mono text-white">{payload[0].value.toLocaleString(undefined, { style: 'currency', currency })}</p>
+          <p className="text-lg font-bold font-mono text-white">{formatCurrency(moneyText(payload[0].value), currency || 'INR')}</p>
           <p className="text-[10px] text-positive font-bold uppercase tracking-tighter">Projected Balance</p>
         </div>
       </div>
@@ -29,27 +31,27 @@ export const CashFlowForecast: React.FC = () => {
     }
   }, [currencies, selectedCurrency]);
   
-  const netWorth = netWorthByCurrency[selectedCurrency] || { assets: 0 };
+  const netWorth = netWorthByCurrency[selectedCurrency] || { assets: MONEY_ZERO };
 
   const forecastData = React.useMemo(() => {
-    let currentBalance = netWorth.assets;
+    let currentBalance = netWorth.assets || MONEY_ZERO;
     const data = [];
-    
+
     for (let i = 1; i <= 30; i++) {
-      // Check for recurring payments on this day
-      const paymentsToday = recurringPayments
-        .filter(p => p.date === i && (p.currency || 'INR') === selectedCurrency)
-        .reduce((acc, p) => acc + p.amount, 0);
-      
-      currentBalance -= paymentsToday;
-      
-      // Daily fluctuation removed for strict data integrity
+      const paymentsToday = sumMoney(
+        recurringPayments
+          .filter(p => p.date === i && (p.currency || 'INR') === selectedCurrency)
+          .map(p => p.amount || MONEY_ZERO)
+      );
+
+      currentBalance = subMoney(currentBalance, paymentsToday);
+      const cushion = money(String(i)).mul('50').toFixed(4);
 
       data.push({
         day: i,
-        balance: currentBalance,
-        confidenceHigh: currentBalance + (i * 50),
-        confidenceLow: currentBalance - (i * 50)
+        balance: chartCoordinate(currentBalance),
+        confidenceHigh: chartCoordinate(addMoney(currentBalance, cushion)),
+        confidenceLow: chartCoordinate(subMoney(currentBalance, cushion)),
       });
     }
     return data;

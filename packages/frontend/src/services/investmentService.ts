@@ -1,11 +1,12 @@
 export interface AssetPrice {
   symbol: string;
-  price: number;
+  price: string;
   change24h: number;
   lastUpdated: string;
+  currency?: string;
 }
 
-import { MIDDLEWARE_BASE } from './api';
+import { API_ORIGIN } from './api';
 
 // Popular NSE stocks with approximate INR prices (Cleared for production)
 const NSE_MOCK_PRICES: Record<string, AssetPrice> = {};
@@ -93,7 +94,9 @@ class InvestmentService {
 
     // Attempt to fetch from backend API
     try {
-      const response = await fetch(`${MIDDLEWARE_BASE}/api/investment/stock/${symbol}`);
+      const response = await fetch(`${API_ORIGIN}/api/investment/stock/${symbol}`, {
+        credentials: 'include',
+      });
       if (response.ok) {
         const data = await response.json();
         this.prices[symbol.toUpperCase()] = data;

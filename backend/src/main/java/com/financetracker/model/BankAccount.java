@@ -1,6 +1,9 @@
 package com.financetracker.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.financetracker.config.MoneyJacksonConfig;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.*;
@@ -26,7 +29,10 @@ public class BankAccount {
 
     private String type;
 
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal balance;
 
     // ISSUE #6 FIX (from prev commit): Optimistic locking version
@@ -44,15 +50,23 @@ public class BankAccount {
     @Column(length = 10)
     private String currency;
 
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal creditLimit;
 
     private String dueDate;
 
-    @Column(precision = 5, scale = 2)
+    @JsonSerialize(using = MoneyJacksonConfig.RateSerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.RateDeserializer.class)
+    @Column(precision = 9, scale = 6)
     private BigDecimal apr;
 
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal minPayment;
 
     private String cardNetwork;

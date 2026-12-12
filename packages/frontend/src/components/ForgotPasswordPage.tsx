@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Sparkles, Mail, ArrowRight, Loader2, AlertCircle, CheckCircle2, Lock, KeyRound } from 'lucide-react';
-import { MIDDLEWARE_BASE } from '../services/api';
+import { API_ORIGIN } from '../services/api';
 
 interface ForgotPasswordPageProps {
   onBackToLogin: () => void;
@@ -32,7 +32,7 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onBackTo
 
     setIsLoading(true);
     try {
-      const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/forgot-password`, {
+      const res = await fetch(`${API_ORIGIN}/api/auth/forgot-password`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -70,7 +70,7 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onBackTo
 
     setIsLoading(true);
     try {
-      const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/reset-password`, {
+      const res = await fetch(`${API_ORIGIN}/api/auth/reset-password`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

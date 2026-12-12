@@ -4,6 +4,8 @@ import com.financetracker.exception.AiQuotaExceededException;
 import com.financetracker.exception.NotFoundException;
 import com.financetracker.exception.PlanFeatureLockedException;
 import com.financetracker.exception.PlanLimitExceededException;
+import com.financetracker.money.MoneyFormatException;
+import com.financetracker.security.SecretVault.VaultDecryptException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.ConstraintViolationException;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -31,6 +34,55 @@ import java.util.stream.Collectors;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(MoneyFormatException.class)
+    public ResponseEntity<Map<String, String>> handleMoney(MoneyFormatException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(VaultDecryptException.class)
+    public ResponseEntity<Map<String, String>> handleVaultDecrypt(VaultDecryptException e) {
+        log.error("Vault decrypt failed (plaintext omitted)");
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+            .body(Map.of("error", "Vault decrypt failed"));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> handleUnreadable(HttpMessageNotReadableException e) {
+        String money = moneyError(e);
+        if (money != null) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", money));
+        }
+        String correlationId = UUID.randomUUID().toString();
+        log.error("[{}] Unreadable request body: {}", correlationId, e.getMessage());
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+            .body(Map.of("error", "An unexpected error occurred", "correlationId", correlationId));
+    }
+
+    private static String moneyError(Throwable ex) {
+        Throwable cur = ex;
+        while (cur != null) {
+            if (cur instanceof MoneyFormatException money) {
+                return money.getMessage();
+            }
+            String message = cur.getMessage();
+            if (message != null && (message.contains(MoneyFormatException.class.getSimpleName())
+                || message.contains("Money must be a decimal string")
+                || message.contains("Amount exceeds NUMERIC"))) {
+                int scale = message.indexOf("Amount exceeds NUMERIC");
+                if (scale >= 0) {
+                    String tail = message.substring(scale).split("[\n\r]")[0].trim();
+                    int end = tail.indexOf('"');
+                    return end > 0 ? tail.substring(0, end) : tail;
+                }
+                if (message.contains("Money must be a decimal string")) {
+                    return "Money must be a decimal string";
+                }
+            }
+            cur = cur.getCause();
+        }
+        return null;
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException e) {

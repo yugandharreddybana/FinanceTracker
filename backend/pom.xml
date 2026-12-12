@@ -88,6 +88,16 @@
             <artifactId>webauthn-server-attestation</artifactId>
             <version>2.5.4</version>
         </dependency>
+        <!-- Sub-Phase 1.4: HTTP client for NVIDIA / Alpha Vantage (MVC server stays on starter-web) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webflux</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.stripe</groupId>
+            <artifactId>stripe-java</artifactId>
+            <version>28.2.0</version>
+        </dependency>
     </dependencies>
 
     <build>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency, cn, sanitizeFinanceText } from '../lib/utils';
+import { absMoney, chartCoordinate, cmpMoney, money, MONEY_ZERO, moneyText, subMoney, sumMoney } from '../lib/money';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, CheckCircle2, TrendingUp, Plus, X, PieChart, Pencil, Trash2 } from 'lucide-react';
 import { PieChart as RechartsPieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
@@ -13,11 +14,11 @@ export function BudgetsPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editing, setEditing] = useState<Budget | null>(null);
 
-  const totalBudget = budgets.reduce((s, b) => s + b.limit, 0);
-  const totalSpent = budgets.reduce((s, b) => s + b.spent, 0);
-  const remaining = totalBudget - totalSpent;
-  const overallPct = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
-  const pieData = budgets.map(b => ({ name: b.category, value: b.spent }));
+  const totalBudget = sumMoney(budgets.map(b => b.limit || MONEY_ZERO));
+  const totalSpent = sumMoney(budgets.map(b => b.spent || MONEY_ZERO));
+  const remaining = subMoney(totalBudget, totalSpent);
+  const overallPct = cmpMoney(totalBudget, MONEY_ZERO) > 0 ? money(totalSpent).div(money(totalBudget)).mul(100).toNumber() : 0;
+  const pieData = budgets.map(b => ({ name: b.category, exact: b.spent || MONEY_ZERO, value: chartCoordinate(b.spent || MONEY_ZERO) }));
 
   const budgetCurrency = userProfile.preferences?.currency || 'INR';
 
@@ -26,7 +27,7 @@ export function BudgetsPage() {
 
   const submitBudget = (formData: FormData) => {
     const category = sanitizeFinanceText(formData.get('category'));
-    const limit = Number(formData.get('limit')) || 0;
+    const limit = moneyText(formData.get('limit'));
     const period = (String(formData.get('period') || 'Monthly') === 'Yearly' ? 'Annual' : String(formData.get('period'))) as Budget['period'];
 
     if (editing) {
@@ -41,7 +42,7 @@ export function BudgetsPage() {
         id: crypto.randomUUID(),
         category,
         limit,
-        spent: 0,
+        spent: MONEY_ZERO,
         period,
         color: '#8b5cf6',
         currency: budgetCurrency,
@@ -85,7 +86,7 @@ export function BudgetsPage() {
           </div>
           <div className="flex items-center justify-between mt-3 text-xs">
             <span className="text-slate-400">{overallPct.toFixed(0)}% used</span>
-            <span className={remaining >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{formatCurrency(Math.abs(remaining), budgetCurrency)} {remaining >= 0 ? 'left' : 'over'}</span>
+            <span className={cmpMoney(remaining, MONEY_ZERO) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{formatCurrency(absMoney(remaining), budgetCurrency)} {cmpMoney(remaining, MONEY_ZERO) >= 0 ? 'left' : 'over'}</span>
           </div>
         </motion.div>
 
@@ -96,7 +97,7 @@ export function BudgetsPage() {
             <ResponsiveContainer width="100%" height={220} className="sm:!w-[45%] sm:!max-w-[240px]">
               <RechartsPieChart><Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={85} paddingAngle={3} dataKey="value" strokeWidth={0}>
                 {pieData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-              </Pie><Tooltip formatter={v => formatCurrency(Number(v), budgetCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} /></RechartsPieChart>
+              </Pie><Tooltip formatter={(_v, _n, item) => formatCurrency((item?.payload as { exact?: string } | undefined)?.exact || MONEY_ZERO, budgetCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} /></RechartsPieChart>
             </ResponsiveContainer>
             <div className="flex-1 space-y-2.5 w-full">
               {budgets.map((b, i) => (
@@ -112,7 +113,7 @@ export function BudgetsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {budgets.map((b, i) => {
-          const pct = b.limit > 0 ? (b.spent / b.limit) * 100 : 0;
+          const pct = cmpMoney(b.limit || MONEY_ZERO, MONEY_ZERO) > 0 ? money(b.spent || MONEY_ZERO).div(money(b.limit)).mul(100).toNumber() : 0;
           const isOver = pct > 100;
           const isNear = pct > 80 && !isOver;
           const bc = b.currency || budgetCurrency;
@@ -149,7 +150,7 @@ export function BudgetsPage() {
                   className={cn('h-full rounded-full', isOver ? 'bg-rose-500' : isNear ? 'bg-amber-500' : 'bg-emerald-500')} />
               </div>
               <p className={cn('text-xs font-semibold mt-2', isOver ? 'text-rose-500' : isNear ? 'text-amber-500' : 'text-emerald-600')}>
-                {isOver ? `Over by ${formatCurrency(b.spent - b.limit, bc)}` : `${formatCurrency(b.limit - b.spent, bc)} left`}
+                {isOver ? `Over by ${formatCurrency(subMoney(b.spent || MONEY_ZERO, b.limit || MONEY_ZERO), bc)}` : `${formatCurrency(subMoney(b.limit || MONEY_ZERO, b.spent || MONEY_ZERO), bc)} left`}
               </p>
             </motion.div>
           );

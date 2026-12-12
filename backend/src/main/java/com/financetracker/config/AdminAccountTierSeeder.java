@@ -21,7 +21,8 @@ import java.util.Optional;
 public class AdminAccountTierSeeder implements ApplicationRunner {
 
     static final Map<String, PlanTier> TIER_BY_EMAIL = Map.of(
-        "demo@yugifinance.com", PlanTier.FREE,
+        // Demo Try button needs full feature surface for local/QA (FREE 403s emptied the UI).
+        "demo@yugifinance.com", PlanTier.ENTERPRISE,
         "yugi@example.com", PlanTier.ENTERPRISE,
         "free@yugifinance.com", PlanTier.FREE,
         "pro@yugifinance.com", PlanTier.PRO,

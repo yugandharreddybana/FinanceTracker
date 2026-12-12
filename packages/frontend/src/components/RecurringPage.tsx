@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency, formatDate, cn } from '../lib/utils';
+import { MONEY_ZERO, moneyText, subMoney, sumMoney } from '../lib/money';
 import { motion, AnimatePresence } from 'motion/react';
 import { CalendarClock, ArrowUpRight, ArrowDownRight, Play, Pause, Zap, Plus, X, Trash } from 'lucide-react';
 
@@ -8,8 +9,8 @@ export function RecurringPage() {
   const { recurringTransactions, addRecurringPayment, updateRecurringPayment, deleteRecurringPayment, userProfile } = useFinance();
   const [isAddOpen, setIsAddOpen] = useState(false);
 
-  const activeIncome = 0;
-  const activeExpenses = recurringTransactions.filter(t => t.status === 'Active').reduce((s, t) => s + t.amount, 0);
+  const activeIncome = MONEY_ZERO;
+  const activeExpenses = sumMoney(recurringTransactions.filter(t => t.status === 'Active').map(t => t.amount || MONEY_ZERO));
 
   const currency = userProfile.preferences?.currency || 'INR';
 
@@ -36,7 +37,7 @@ export function RecurringPage() {
         {[
           { label: 'Monthly Income', value: formatCurrency(activeIncome, currency), icon: ArrowUpRight, gradient: 'from-emerald-500 to-teal-600' },
           { label: 'Monthly Expenses', value: formatCurrency(activeExpenses, currency), icon: ArrowDownRight, gradient: 'from-rose-500 to-pink-600' },
-          { label: 'Net Monthly', value: formatCurrency(activeIncome - activeExpenses, currency), icon: CalendarClock, gradient: 'from-violet-500 to-purple-600' },
+          { label: 'Net Monthly', value: formatCurrency(subMoney(activeIncome, activeExpenses), currency), icon: CalendarClock, gradient: 'from-violet-500 to-purple-600' },
         ].map((s, i) => (
           <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}
             className={`rounded-3xl bg-gradient-to-br ${s.gradient} p-6 text-white shadow-xl relative overflow-hidden`}>
@@ -118,7 +119,7 @@ export function RecurringPage() {
                 addRecurringPayment({
                   id: crypto.randomUUID(),
                   name: formData.get('name') as string,
-                  amount: Number(formData.get('amount')) || 0,
+                  amount: moneyText(formData.get('amount')),
                   frequency: formData.get('frequency') as any || 'Monthly',
                   category: formData.get('category') as string || 'Subscription',
                   date: Number(formData.get('date')) || 1,

@@ -2,6 +2,9 @@ package com.financetracker.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.financetracker.config.MoneyJacksonConfig;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.*;
@@ -31,13 +34,19 @@ public class SavingsGoal {
 
     @NotNull(message = "Target amount is required")
     @DecimalMin(value = "0.01", message = "Target must be greater than zero")
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal target;
 
     // ISSUE #1 + Phase5.0002 FIX: current is server-computed only — never accepted
     // from client input. Jackson cannot deserialize this field; only the
     // package-private setter below (or Lombok's setCurrent generated below) can write it.
-    @Column(name = "current_amount", precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(name = "current_amount", precision = 18, scale = 4)
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Setter(AccessLevel.PACKAGE)
     private BigDecimal current;

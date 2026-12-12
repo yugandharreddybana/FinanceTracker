@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { ShieldCheck, Lock, ArrowRight, Loader2, AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { MIDDLEWARE_BASE } from '../services/api';
+import { API_ORIGIN } from '../services/api';
 
 export const ResetPasswordPage: React.FC = () => {
   const navigate = useNavigate();
@@ -44,7 +44,7 @@ export const ResetPasswordPage: React.FC = () => {
 
     setIsLoading(true);
     try {
-      const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/reset-password`, {
+      const res = await fetch(`${API_ORIGIN}/api/auth/reset-password`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

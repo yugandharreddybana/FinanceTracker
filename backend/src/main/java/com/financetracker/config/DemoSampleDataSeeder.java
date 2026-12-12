@@ -290,6 +290,14 @@ public class DemoSampleDataSeeder implements ApplicationRunner {
 
             }
 
+            // uq_budget_user_cat_period is (user_id, lower(category), period_start) — currency is not part of the key.
+            boolean categoryPeriodTaken = budgetRepository.findAllByUserIdAndDeletedFalse(userId).stream()
+                .anyMatch(b -> row.category.equalsIgnoreCase(b.getCategory())
+                    && periodStart.equals(b.getPeriodStart()));
+            if (categoryPeriodTaken) {
+                continue;
+            }
+
             Budget budget = Budget.builder()
 
                 .id(row.id)

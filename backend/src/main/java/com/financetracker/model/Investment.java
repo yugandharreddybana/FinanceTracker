@@ -2,6 +2,9 @@ package com.financetracker.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.financetracker.config.MoneyJacksonConfig;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.*;
@@ -33,19 +36,28 @@ public class Investment {
     private String type;
 
     @NotNull(message = "Quantity is required")
-    @DecimalMin(value = "0.00000001", message = "Quantity must be positive")
-    @Column(precision = 15, scale = 8)
+    @DecimalMin(value = "0.000001", message = "Quantity must be positive")
+    @Digits(integer = 12, fraction = 6)
+    @JsonSerialize(using = MoneyJacksonConfig.QuantitySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.QuantityDeserializer.class)
+    @Column(precision = 18, scale = 6)
     private BigDecimal quantity;
 
     @NotNull(message = "Average price is required")
     @DecimalMin(value = "0.00", inclusive = false, message = "Average price must be positive")
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal averagePrice;
 
     // ISSUE #4 + Phase5.0014 FIX: currentPrice is NOT accepted from client PUT
     // body. Jackson cannot deserialize (READ_ONLY) and Lombok's setCurrentPrice
     // is package-private; the scheduler uses setCurrentPriceInternal below.
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Setter(AccessLevel.PACKAGE)
     private BigDecimal currentPrice;
@@ -63,6 +75,7 @@ public class Investment {
     // consistency; mismatches must be guarded upstream.
     @Transient
     @JsonProperty("gainLoss")
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
     public BigDecimal getGainLoss() {
         if (currentPrice == null || averagePrice == null || quantity == null) return null;
         return currentPrice.subtract(averagePrice).multiply(quantity);

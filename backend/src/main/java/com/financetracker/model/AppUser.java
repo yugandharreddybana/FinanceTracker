@@ -1,5 +1,6 @@
 package com.financetracker.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -22,7 +23,9 @@ public class AppUser {
 
     private String displayName;
 
+    @JsonIgnore
     private String passwordHash;
+    @JsonIgnore
     private String salt;
     
     @Builder.Default

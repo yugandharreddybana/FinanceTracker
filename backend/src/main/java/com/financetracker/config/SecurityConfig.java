@@ -1,5 +1,6 @@
 package com.financetracker.config;
 
+import com.financetracker.security.CsrfCookieFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -30,12 +31,16 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final CsrfCookieFilter csrfCookieFilter;
 
     @Value("${spring.profiles.active:dev}")
     private String activeProfiles;
 
     @Value("${app.allowed-origins}")
     private String allowedOrigins;
+
+    @Value("${FRONTEND_URL:}")
+    private String frontendUrl;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -53,7 +58,14 @@ public class SecurityConfig {
                 auth.requestMatchers("/api/health").permitAll();
                 auth.requestMatchers("/api/auth/login").permitAll();
                 auth.requestMatchers("/api/auth/register").permitAll();
+                auth.requestMatchers("/api/auth/demo-login").permitAll();
+                auth.requestMatchers("/api/auth/logout").permitAll();
+                auth.requestMatchers("/api/auth/forgot-password").permitAll();
+                auth.requestMatchers("/api/auth/reset-password").permitAll();
                 auth.requestMatchers("/api/auth/webauthn/login/**").permitAll();
+                auth.requestMatchers("/api/billing/plans").permitAll();
+                auth.requestMatchers("/api/billing/webhook").permitAll();
+                // /me requires auth via cookie or Bearer
                 
                 // Phase3.0005: Limit H2 console endpoints strictly to dev profile
                 if (isDev) {
@@ -70,7 +82,8 @@ public class SecurityConfig {
             http.headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin));
         }
 
-        // Insert JWT extraction & verification filter
+        // Double-submit CSRF before JWT so cookie-session mutations fail fast
+        http.addFilterBefore(csrfCookieFilter, JwtAuthenticationFilter.class);
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -87,22 +100,35 @@ public class SecurityConfig {
                 .filter(s -> !s.isEmpty())
                 .forEach(origins::add);
         }
+        if (frontendUrl != null && !frontendUrl.isBlank()) {
+            Arrays.stream(frontendUrl.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .forEach(origin -> {
+                    if (!origins.contains(origin)) {
+                        origins.add(origin);
+                    }
+                });
+        }
         if (origins.isEmpty()) {
-            origins.add("http://localhost:3000");
+            origins.add("http://localhost:5174");
             origins.add("http://localhost:5173");
+            origins.add("http://127.0.0.1:5174");
         }
         
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
-            "Authorization", 
-            "Content-Type", 
-            "X-User-Id", 
-            "X-Requested-With", 
+            "Authorization",
+            "Content-Type",
+            "X-User-Id",
+            "X-Requested-With",
             "X-Idempotency-Key",
-            "X-Subscription-Sync-Secret"
+            "X-Subscription-Sync-Secret",
+            "X-CSRF-Token"
         ));
         configuration.setAllowCredentials(true);
+        configuration.setExposedHeaders(List.of("Set-Cookie"));
         configuration.setMaxAge(3600L);
         
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

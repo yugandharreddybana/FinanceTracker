@@ -1,5 +1,6 @@
 package com.financetracker.service;
 
+import com.financetracker.ledger.JournalService;
 import com.financetracker.model.BankAccount;
 import com.financetracker.model.Budget;
 import com.financetracker.model.SavingsGoal;
@@ -36,6 +37,7 @@ public class TransactionService {
     private final BankAccountRepository bankRepo;
     private final BudgetRepository budgetRepo;
     private final SavingsGoalService savingsGoalService;
+    private final JournalService journalService;
 
     @Lazy
     @Autowired
@@ -107,6 +109,8 @@ public class TransactionService {
 
         try {
             Transaction saved = repo.save(tx);
+            // Sub-Phase 1.2: journal posts in the same DB transaction as the row.
+            journalService.postForTransaction(saved);
             // FLAW #6 FIX: balance update wrapped in optimistic-lock retry loop
             self.applyBalanceDeltaWithRetryInNewTransaction(saved, +1);
             applyBudgetDelta(saved, +1);
@@ -148,6 +152,10 @@ public class TransactionService {
 
         applyUpdates(tx, updates);
         Transaction saved = repo.save(tx);
+
+        if (JournalService.isJournalRelevantUpdate(updates.keySet())) {
+            journalService.replaceForTransaction(saved);
+        }
 
         applyBalanceDelta(saved, +1);
         applyBudgetDelta(saved, +1);
@@ -212,6 +220,7 @@ public class TransactionService {
         Transaction tx = repo.findById(id).orElseThrow(() -> new com.financetracker.exception.NotFoundException("Transaction not found: " + id));
         Guards.assertOwner(tx.getUserId(), requestUserId);
         String goalId = tx.getSavingsGoalId();
+        journalService.reverseAndSupersede(tx.getUserId(), tx.getId());
         self.applyBalanceDeltaWithRetryInNewTransaction(tx, -1);
         applyBudgetDelta(tx, -1);
         repo.delete(tx);
@@ -236,6 +245,7 @@ public class TransactionService {
         Guards.requireUser(requestUserId);
         List<Transaction> txs = repo.findAllByIdInAndUserId(ids, requestUserId);
         java.util.Set<String> affectedGoals = new java.util.HashSet<>();
+        boolean journalRelevant = JournalService.isJournalRelevantUpdate(updates.keySet());
         for (Transaction tx : txs) {
             if (tx.getSavingsGoalId() != null) affectedGoals.add(tx.getSavingsGoalId());
             self.applyBalanceDeltaWithRetryInNewTransaction(tx, -1);
@@ -245,6 +255,9 @@ public class TransactionService {
         repo.saveAll(txs);
         for (Transaction tx : txs) {
             if (tx.getSavingsGoalId() != null) affectedGoals.add(tx.getSavingsGoalId());
+            if (journalRelevant) {
+                journalService.replaceForTransaction(tx);
+            }
             self.applyBalanceDeltaWithRetryInNewTransaction(tx, +1);
             applyBudgetDelta(tx, +1);
         }
@@ -269,6 +282,7 @@ public class TransactionService {
         java.util.Set<String> affectedGoals = new java.util.HashSet<>();
         for (Transaction tx : txs) {
             if (tx.getSavingsGoalId() != null) affectedGoals.add(tx.getSavingsGoalId());
+            journalService.reverseAndSupersede(tx.getUserId(), tx.getId());
             self.applyBalanceDeltaWithRetryInNewTransaction(tx, -1);
             applyBudgetDelta(tx, -1);
         }
@@ -350,8 +364,13 @@ public class TransactionService {
         if (accountRef == null || accountRef.isBlank() || userId == null) {
             return java.util.Optional.empty();
         }
+        // Prefer id ownership first — demo/seed ids are not always UUID-shaped.
+        java.util.Optional<BankAccount> byId = bankRepo.findByIdAndUserId(accountRef, userId);
+        if (byId.isPresent()) {
+            return byId;
+        }
         if (looksLikeBankUuid(accountRef)) {
-            return bankRepo.findByIdAndUserId(accountRef, userId);
+            return java.util.Optional.empty();
         }
         java.util.Optional<BankAccount> byName = bankRepo.findByNameIgnoreCaseAndUserId(accountRef, userId);
         if (byName.isPresent()) {

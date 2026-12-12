@@ -1,37 +1,40 @@
 import { Transaction, BankAccount, Budget, Loan, SavingsGoal, RecurringPayment, IncomeSource, Investment, FamilyAccount, AuditLog, OracleFinanceContextPayload } from '../types';
+import { csrfHeaders } from '../lib/csrf';
 
 // ---------------------------------------------------------------------------
 // Base URL helpers
 // ---------------------------------------------------------------------------
 
-const getMiddlewareBase = () => {
-  let url = import.meta.env.VITE_MIDDLEWARE_URL;
-  if (url) {
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      url = `https://${url}`;
-    }
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(url);
-    } catch {
-      throw new Error('VITE_MIDDLEWARE_URL is invalid');
-    }
-
-    if (!import.meta.env.DEV && parsedUrl.protocol !== 'https:') {
-      throw new Error('VITE_MIDDLEWARE_URL must use https in production');
-    }
-
-    return parsedUrl.toString().replace(/\/$/, '');
+function normalizeBase(raw: string, envName: string): string {
+  let url = raw;
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    url = `https://${url}`;
   }
-  if (import.meta.env.DEV) return 'http://localhost:4001';
-  throw new Error('VITE_MIDDLEWARE_URL is required in production');
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error(`${envName} is invalid`);
+  }
+  if (!import.meta.env.DEV && parsedUrl.protocol !== 'https:') {
+    throw new Error(`${envName} must use https in production`);
+  }
+  return parsedUrl.toString().replace(/\/$/, '');
+}
+
+/** Spring Boot API — auth, finance, AI, billing, quotes (Sub-Phase 1.4). */
+export const getApiBase = (): string => {
+  const url = import.meta.env.VITE_API_URL;
+  if (url) return normalizeBase(url, 'VITE_API_URL');
+  if (import.meta.env.DEV) return 'http://localhost:8081';
+  throw new Error('VITE_API_URL is required in production');
 };
 
-const MIDDLEWARE_BASE = getMiddlewareBase();
-const API_BASE = `${MIDDLEWARE_BASE}/api/finance`;
+const API_ORIGIN = getApiBase();
+const API_BASE = `${API_ORIGIN}/api/finance`;
 const PENDING_TX_KEY_STORAGE = 'ft_pending_tx_keys';
 
-export { MIDDLEWARE_BASE };
+export { API_ORIGIN };
 
 type PendingTransactionKeys = Record<string, { key: string; createdAt: number }>;
 
@@ -78,7 +81,7 @@ function setPendingTransactionKeys(keys: PendingTransactionKeys): void {
 function buildTransactionFingerprint(transaction: Partial<Transaction>): string {
   return JSON.stringify({
     merchant: transaction.merchant || '',
-    amount: transaction.amount || 0,
+    amount: transaction.amount || '0',
     date: transaction.date || '',
     category: transaction.category || '',
     type: transaction.type || '',
@@ -87,9 +90,13 @@ function buildTransactionFingerprint(transaction: Partial<Transaction>): string 
   });
 }
 
+function isMutating(method: string | undefined): boolean {
+  const m = (method || 'GET').toUpperCase();
+  return m === 'POST' || m === 'PUT' || m === 'PATCH' || m === 'DELETE';
+}
+
 // ---------------------------------------------------------------------------
-// Generic fetch wrapper — always sends cookies for cookie-based auth
-// ---------------------------------------------------------------------------
+// Generic fetch wrapper — cookies + CSRF on Spring mutations
 // ---------------------------------------------------------------------------
 
 async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
@@ -100,12 +107,14 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
       : null;
 
   try {
+    const method = options.method;
     const res = await fetch(url, {
       ...options,
       credentials: 'include',
       signal: options.signal ?? controller.signal,
       headers: {
         'Content-Type': 'application/json',
+        ...(isMutating(method) ? csrfHeaders() : {}),
         ...(options.headers || {}),
       },
     });
@@ -337,13 +346,13 @@ export const financeApi = {
 
   // AI Insights
   getAIInsights: (transactions: any[], selectedBank: string): Promise<any[]> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/insights`, {
+    apiFetch(`${API_ORIGIN}/api/ai/insights`, {
       method: 'POST',
       body: JSON.stringify({ transactions, selectedBank }),
     }),
 
   sendAIChat: (message: string, history: any[], transactions: any[]): Promise<{ content: string }> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/chat`, {
+    apiFetch(`${API_ORIGIN}/api/ai/chat`, {
       method: 'POST',
       body: JSON.stringify({ message, history, transactions }),
     }),
@@ -356,7 +365,7 @@ export const financeApi = {
     input: string,
     context: { savingsGoals: unknown[]; accounts?: unknown[]; budgets?: unknown[] }
   ): Promise<unknown[]> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/process-input`, {
+    apiFetch(`${API_ORIGIN}/api/ai/process-input`, {
       method: 'POST',
       body: JSON.stringify({
         input,
@@ -366,14 +375,14 @@ export const financeApi = {
       }),
     }),
 
-  categorizeAI: (targets: { id: string; merchant: string; amount: number; currentCategory?: string }[]): Promise<Record<string, { category: string; confidence: number }[]>> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/categorize`, {
+  categorizeAI: (targets: { id: string; merchant: string; amount: string; currentCategory?: string }[]): Promise<Record<string, { category: string; confidence: number }[]>> =>
+    apiFetch(`${API_ORIGIN}/api/ai/categorize`, {
       method: 'POST',
       body: JSON.stringify({ targets }),
     }),
 
   analyzeAIFile: (base64Data: string, mimeType: string, type: 'bill' | 'statement', accounts: any[] = []): Promise<any[]> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/analyze-file`, {
+    apiFetch(`${API_ORIGIN}/api/ai/analyze-file`, {
       method: 'POST',
       body: JSON.stringify({ base64Data, mimeType, type, accounts }),
     }),
@@ -382,7 +391,7 @@ export const financeApi = {
     message: string,
     history: { role: string; content: string }[]
   ): Promise<{ content: string; financeMutations?: boolean }> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/oracle`, {
+    apiFetch(`${API_ORIGIN}/api/ai/oracle`, {
       method: 'POST',
       body: JSON.stringify({ message, history }),
     }),
@@ -395,7 +404,7 @@ export const financeApi = {
     onDelta: (chunk: string) => void,
     financeContext?: OracleFinanceContextPayload
   ): Promise<void> => {
-    const res = await fetch(`${MIDDLEWARE_BASE}/api/ai/chat-stream`, {
+    const res = await fetch(`${API_ORIGIN}/api/ai/chat-stream`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -443,7 +452,7 @@ export const financeApi = {
   },
 
   getFamily: async (familyId: string): Promise<FamilyAccount> => {
-    const res = await apiFetch<FamilyAccount>(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}`);
+    const res = await apiFetch<FamilyAccount>(`${API_ORIGIN}/api/finance/family/${familyId}`);
     return res;
   },
 };
@@ -454,27 +463,27 @@ export const financeApi = {
 
 export const familyApi = {
   createFamily: (name: string, adminName: string): Promise<FamilyAccount> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family`, {
+    apiFetch(`${API_ORIGIN}/api/finance/family`, {
       method: 'POST',
       body: JSON.stringify({ name, adminName }),
     }),
 
   getFamily: (familyId: string): Promise<FamilyAccount> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}`),
+    apiFetch(`${API_ORIGIN}/api/finance/family/${familyId}`),
 
   addFamilyMember: (familyId: string, name: string, role: string): Promise<FamilyAccount> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}/members`, {
+    apiFetch(`${API_ORIGIN}/api/finance/family/${familyId}/members`, {
       method: 'POST',
       body: JSON.stringify({ name, role }),
     }),
 
   removeFamilyMember: (familyId: string, uid: string): Promise<FamilyAccount> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}/members/${uid}`, {
+    apiFetch(`${API_ORIGIN}/api/finance/family/${familyId}/members/${uid}`, {
       method: 'DELETE',
     }),
 
   deleteFamily: (familyId: string): Promise<void> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}`, {
+    apiFetch(`${API_ORIGIN}/api/finance/family/${familyId}`, {
       method: 'DELETE',
     }),
 };
@@ -485,13 +494,13 @@ export const familyApi = {
 
 export const auditApi = {
   syncAuditLogs: (logs: AuditLog[]): Promise<void> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/audit/logs`, {
+    apiFetch(`${API_ORIGIN}/api/finance/audit-logs`, {
       method: 'POST',
       body: JSON.stringify({ logs }),
     }),
 
   getAuditLogs: (): Promise<AuditLog[]> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/audit/logs`),
+    apiFetch(`${API_ORIGIN}/api/finance/audit-logs`),
 };
 
 // ---------------------------------------------------------------------------
@@ -499,19 +508,14 @@ export const auditApi = {
 // ---------------------------------------------------------------------------
 
 export const authApi = {
-  login: async (email: string, password: string): Promise<any> => {
-    const loginUrl = `${MIDDLEWARE_BASE}/api/auth/login`;
-    let res: Response;
-    try {
-      res = await fetch(loginUrl, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-    } catch (networkErr) {
-      throw networkErr;
-    }
+  login: async (email: string, password: string): Promise<{ user: { uid: string; email: string; name: string } }> => {
+    const loginUrl = `${API_ORIGIN}/api/auth/login`;
+    const res = await fetch(loginUrl, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || 'Login failed');
@@ -519,8 +523,8 @@ export const authApi = {
     return res.json();
   },
 
-  demoLogin: async (): Promise<any> => {
-    const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/demo-login`, {
+  demoLogin: async (): Promise<{ user: { uid: string; email: string; name: string } }> => {
+    const res = await fetch(`${API_ORIGIN}/api/auth/demo-login`, {
       method: 'POST',
       credentials: 'include',
     });
@@ -531,8 +535,8 @@ export const authApi = {
     return res.json();
   },
 
-  register: async (name: string, email: string, password: string): Promise<any> => {
-    const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/register`, {
+  register: async (name: string, email: string, password: string): Promise<{ user: { uid: string; email: string; name: string } }> => {
+    const res = await fetch(`${API_ORIGIN}/api/auth/register`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -546,22 +550,27 @@ export const authApi = {
   },
 
   logout: async (): Promise<void> => {
-    await fetch(`${MIDDLEWARE_BASE}/api/auth/logout`, {
+    await fetch(`${API_ORIGIN}/api/auth/logout`, {
       method: 'POST',
       credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...csrfHeaders(),
+      },
     });
   },
 
   me: async (): Promise<{ user: { uid: string; email: string; name: string } } | null> => {
-    const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/me`, {
+    const res = await fetch(`${API_ORIGIN}/api/auth/me`, {
       credentials: 'include',
     });
     if (!res.ok) return null;
     return res.json();
   },
 
+  // OTP email still lives on Express until Sub-Phase 1.4 (SendGrid).
   forgotPassword: async (email: string, newPassword?: string): Promise<void> => {
-    const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/forgot-password`, {
+    const res = await fetch(`${API_ORIGIN}/api/auth/forgot-password`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -574,7 +583,7 @@ export const authApi = {
   },
 
   resetPassword: async (email: string, otp: string, newPassword: string): Promise<void> => {
-    const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/reset-password`, {
+    const res = await fetch(`${API_ORIGIN}/api/auth/reset-password`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },

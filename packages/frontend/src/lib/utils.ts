@@ -1,5 +1,7 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import Decimal from 'decimal.js';
+import { cmpMoney, formatMoney, money, MONEY_ZERO } from './money';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -10,32 +12,24 @@ export function sanitizeFinanceText(input: unknown): string {
   return input.replace(/[<>]/g, '').trim().slice(0, 500);
 }
 
-export function formatCurrency(amount: number, currency: string = 'INR'): string {
-  const activeCurrency = currency || 'INR';
-  const locale = activeCurrency === 'INR' ? 'en-IN' : undefined;
-  try {
-    return new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: activeCurrency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `${amount.toFixed(0)} ${activeCurrency}`;
-  }
+export function formatCurrency(amount: string, currency: string = 'INR'): string {
+  return formatMoney(amount || MONEY_ZERO, currency);
 }
 
-export function formatAxisMoney(amount: number, currency: string): string {
+export function formatAxisMoney(amount: string, currency: string): string {
   const c = currency || 'INR';
-  const abs = Math.abs(amount);
+  const value = money(amount || MONEY_ZERO);
+  const abs = value.abs();
+  const scaled = (divisor: string) =>
+    value.div(divisor).toDecimalPlaces(1, Decimal.ROUND_HALF_EVEN).toFixed(1);
   if (c === 'EUR') {
-    if (abs >= 1_000_000) return `€${(amount / 1_000_000).toFixed(1)}M`;
-    if (abs >= 1000) return `€${(amount / 1000).toFixed(1)}k`;
-    return `€${Math.round(amount)}`;
+    if (abs.gte('1000000')) return `€${scaled('1000000')}M`;
+    if (abs.gte('1000')) return `€${scaled('1000')}k`;
+    return `€${value.toDecimalPlaces(0, Decimal.ROUND_HALF_EVEN).toFixed(0)}`;
   }
-  if (abs >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;
-  if (abs >= 1000) return `₹${(amount / 1000).toFixed(1)}k`;
-  return `₹${Math.round(amount)}`;
+  if (abs.gte('100000')) return `₹${scaled('100000')}L`;
+  if (abs.gte('1000')) return `₹${scaled('1000')}k`;
+  return `₹${value.toDecimalPlaces(0, Decimal.ROUND_HALF_EVEN).toFixed(0)}`;
 }
 
 export function formatDate(date: string | Date): string {
@@ -62,15 +56,16 @@ export function getInitials(name: string): string {
 
 /** Matches `Dashboard` monthly headline currency: prefer INR when that bucket is active, else first active currency. */
 export function resolveDashboardChartCurrency(
-  netWorthByCurrency: Record<string, { assets: number; liabilities: number; income: number; expenses: number }>
+  netWorthByCurrency: Record<string, { assets: string; liabilities: string; income: string; expenses: string }>
 ): string {
   const currencies = Object.keys(netWorthByCurrency || {});
+  const positive = (value: string | undefined) => cmpMoney(value || MONEY_ZERO, MONEY_ZERO) > 0;
   const displayCurrencies = currencies.filter(
     (c) =>
-      (netWorthByCurrency[c]?.assets ?? 0) > 0 ||
-      (netWorthByCurrency[c]?.liabilities ?? 0) > 0 ||
-      (netWorthByCurrency[c]?.income ?? 0) > 0 ||
-      (netWorthByCurrency[c]?.expenses ?? 0) > 0
+      positive(netWorthByCurrency[c]?.assets) ||
+      positive(netWorthByCurrency[c]?.liabilities) ||
+      positive(netWorthByCurrency[c]?.income) ||
+      positive(netWorthByCurrency[c]?.expenses)
   );
   const finalList = displayCurrencies.length > 0 ? displayCurrencies : ['INR'];
   return finalList.includes('INR') ? 'INR' : finalList[0] || 'INR';
@@ -108,7 +103,7 @@ export function readStoredDashboardLens(): DashboardDisplayLens | null {
 
 export function defaultDashboardDisplayLens(
   prefCurrency: string,
-  netWorthByCurrency: Record<string, { assets: number; liabilities: number; income: number; expenses: number }>
+  netWorthByCurrency: Record<string, { assets: string; liabilities: string; income: string; expenses: string }>
 ): DashboardDisplayLens {
   const p = (prefCurrency || '').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
   if (p === 'INR' || p === 'EUR') return p;
