@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Sparkles, Send, X, MessageSquare, Loader2, Mic, MicOff, Trash2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { MCPClient } from '../services/mcpClient';
-import { MIDDLEWARE_BASE, financeApi } from '../services/api';
+import { API_ORIGIN, financeApi } from '../services/api';
 import { useFinance } from '../context/FinanceContext';
 
 import DeleteModal from './DeleteModal';
@@ -150,7 +150,7 @@ export const AIOracle: React.FC = () => {
       isInitializingRef.current = true;
 
       try {
-        const mcp = new MCPClient(`${MIDDLEWARE_BASE}/api/finance/mcp/sse`);
+        const mcp = new MCPClient(`${API_ORIGIN}/api/finance/mcp/sse`);
         await mcp.connect();
         mcpClientRef.current = mcp;
 

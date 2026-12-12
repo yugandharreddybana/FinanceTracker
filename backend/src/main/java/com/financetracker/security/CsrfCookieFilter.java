@@ -40,6 +40,13 @@ public class CsrfCookieFilter extends OncePerRequestFilter {
             return;
         }
 
+        String path = request.getRequestURI() == null ? "" : request.getRequestURI();
+        // Stripe webhooks have no browser CSRF cookie; signature verification is the auth.
+        if (path.endsWith("/api/billing/webhook")) {
+            chain.doFilter(request, response);
+            return;
+        }
+
         boolean hasAuthCookie = cookieValue(request, AUTH_COOKIE) != null;
         boolean hasBearer = hasBearerAuthorization(request);
 

@@ -22,7 +22,7 @@ function normalizeBase(raw: string, envName: string): string {
   return parsedUrl.toString().replace(/\/$/, '');
 }
 
-/** Spring Boot API — auth + finance (Sub-Phase 1.3). */
+/** Spring Boot API — auth, finance, AI, billing, quotes (Sub-Phase 1.4). */
 export const getApiBase = (): string => {
   const url = import.meta.env.VITE_API_URL;
   if (url) return normalizeBase(url, 'VITE_API_URL');
@@ -30,20 +30,11 @@ export const getApiBase = (): string => {
   throw new Error('VITE_API_URL is required in production');
 };
 
-/** Express middleware — AI/billing until Sub-Phase 1.4 deletes this. */
-export const getMiddlewareBase = (): string => {
-  const url = import.meta.env.VITE_MIDDLEWARE_URL;
-  if (url) return normalizeBase(url, 'VITE_MIDDLEWARE_URL');
-  if (import.meta.env.DEV) return 'http://localhost:4001';
-  throw new Error('VITE_MIDDLEWARE_URL is required in production');
-};
-
 const API_ORIGIN = getApiBase();
-const MIDDLEWARE_BASE = getMiddlewareBase();
 const API_BASE = `${API_ORIGIN}/api/finance`;
 const PENDING_TX_KEY_STORAGE = 'ft_pending_tx_keys';
 
-export { MIDDLEWARE_BASE, API_ORIGIN };
+export { API_ORIGIN };
 
 type PendingTransactionKeys = Record<string, { key: string; createdAt: number }>;
 
@@ -355,13 +346,13 @@ export const financeApi = {
 
   // AI Insights
   getAIInsights: (transactions: any[], selectedBank: string): Promise<any[]> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/insights`, {
+    apiFetch(`${API_ORIGIN}/api/ai/insights`, {
       method: 'POST',
       body: JSON.stringify({ transactions, selectedBank }),
     }),
 
   sendAIChat: (message: string, history: any[], transactions: any[]): Promise<{ content: string }> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/chat`, {
+    apiFetch(`${API_ORIGIN}/api/ai/chat`, {
       method: 'POST',
       body: JSON.stringify({ message, history, transactions }),
     }),
@@ -374,7 +365,7 @@ export const financeApi = {
     input: string,
     context: { savingsGoals: unknown[]; accounts?: unknown[]; budgets?: unknown[] }
   ): Promise<unknown[]> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/process-input`, {
+    apiFetch(`${API_ORIGIN}/api/ai/process-input`, {
       method: 'POST',
       body: JSON.stringify({
         input,
@@ -385,13 +376,13 @@ export const financeApi = {
     }),
 
   categorizeAI: (targets: { id: string; merchant: string; amount: string; currentCategory?: string }[]): Promise<Record<string, { category: string; confidence: number }[]>> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/categorize`, {
+    apiFetch(`${API_ORIGIN}/api/ai/categorize`, {
       method: 'POST',
       body: JSON.stringify({ targets }),
     }),
 
   analyzeAIFile: (base64Data: string, mimeType: string, type: 'bill' | 'statement', accounts: any[] = []): Promise<any[]> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/analyze-file`, {
+    apiFetch(`${API_ORIGIN}/api/ai/analyze-file`, {
       method: 'POST',
       body: JSON.stringify({ base64Data, mimeType, type, accounts }),
     }),
@@ -400,7 +391,7 @@ export const financeApi = {
     message: string,
     history: { role: string; content: string }[]
   ): Promise<{ content: string; financeMutations?: boolean }> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/ai/oracle`, {
+    apiFetch(`${API_ORIGIN}/api/ai/oracle`, {
       method: 'POST',
       body: JSON.stringify({ message, history }),
     }),
@@ -413,7 +404,7 @@ export const financeApi = {
     onDelta: (chunk: string) => void,
     financeContext?: OracleFinanceContextPayload
   ): Promise<void> => {
-    const res = await fetch(`${MIDDLEWARE_BASE}/api/ai/chat-stream`, {
+    const res = await fetch(`${API_ORIGIN}/api/ai/chat-stream`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -461,7 +452,7 @@ export const financeApi = {
   },
 
   getFamily: async (familyId: string): Promise<FamilyAccount> => {
-    const res = await apiFetch<FamilyAccount>(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}`);
+    const res = await apiFetch<FamilyAccount>(`${API_ORIGIN}/api/finance/family/${familyId}`);
     return res;
   },
 };
@@ -472,27 +463,27 @@ export const financeApi = {
 
 export const familyApi = {
   createFamily: (name: string, adminName: string): Promise<FamilyAccount> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family`, {
+    apiFetch(`${API_ORIGIN}/api/finance/family`, {
       method: 'POST',
       body: JSON.stringify({ name, adminName }),
     }),
 
   getFamily: (familyId: string): Promise<FamilyAccount> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}`),
+    apiFetch(`${API_ORIGIN}/api/finance/family/${familyId}`),
 
   addFamilyMember: (familyId: string, name: string, role: string): Promise<FamilyAccount> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}/members`, {
+    apiFetch(`${API_ORIGIN}/api/finance/family/${familyId}/members`, {
       method: 'POST',
       body: JSON.stringify({ name, role }),
     }),
 
   removeFamilyMember: (familyId: string, uid: string): Promise<FamilyAccount> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}/members/${uid}`, {
+    apiFetch(`${API_ORIGIN}/api/finance/family/${familyId}/members/${uid}`, {
       method: 'DELETE',
     }),
 
   deleteFamily: (familyId: string): Promise<void> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/family/${familyId}`, {
+    apiFetch(`${API_ORIGIN}/api/finance/family/${familyId}`, {
       method: 'DELETE',
     }),
 };
@@ -503,13 +494,13 @@ export const familyApi = {
 
 export const auditApi = {
   syncAuditLogs: (logs: AuditLog[]): Promise<void> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/audit/logs`, {
+    apiFetch(`${API_ORIGIN}/api/finance/audit-logs`, {
       method: 'POST',
       body: JSON.stringify({ logs }),
     }),
 
   getAuditLogs: (): Promise<AuditLog[]> =>
-    apiFetch(`${MIDDLEWARE_BASE}/api/auth/audit/logs`),
+    apiFetch(`${API_ORIGIN}/api/finance/audit-logs`),
 };
 
 // ---------------------------------------------------------------------------
@@ -579,7 +570,7 @@ export const authApi = {
 
   // OTP email still lives on Express until Sub-Phase 1.4 (SendGrid).
   forgotPassword: async (email: string, newPassword?: string): Promise<void> => {
-    const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/forgot-password`, {
+    const res = await fetch(`${API_ORIGIN}/api/auth/forgot-password`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -592,7 +583,7 @@ export const authApi = {
   },
 
   resetPassword: async (email: string, otp: string, newPassword: string): Promise<void> => {
-    const res = await fetch(`${MIDDLEWARE_BASE}/api/auth/reset-password`, {
+    const res = await fetch(`${API_ORIGIN}/api/auth/reset-password`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },

@@ -63,6 +63,8 @@ public class SecurityConfig {
                 auth.requestMatchers("/api/auth/forgot-password").permitAll();
                 auth.requestMatchers("/api/auth/reset-password").permitAll();
                 auth.requestMatchers("/api/auth/webauthn/login/**").permitAll();
+                auth.requestMatchers("/api/billing/plans").permitAll();
+                auth.requestMatchers("/api/billing/webhook").permitAll();
                 // /me requires auth via cookie or Bearer
                 
                 // Phase3.0005: Limit H2 console endpoints strictly to dev profile

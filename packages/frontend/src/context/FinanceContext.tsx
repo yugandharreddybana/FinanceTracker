@@ -20,7 +20,7 @@ import {
   ForecastResult,
   CurrencyMoneyTotals,
 } from '../types';
-import { financeApi, familyApi, auditApi, authApi, MIDDLEWARE_BASE } from '../services/api';
+import { financeApi, familyApi, auditApi, authApi, API_ORIGIN } from '../services/api';
 import {
   safeStorage,
   sanitizeFinanceText,
@@ -1064,7 +1064,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       clearTimeout(transactionSyncTimerRef.current);
     }
     transactionSyncTimerRef.current = setTimeout(() => {
-      fetch(`${MIDDLEWARE_BASE}/api/finance/sync-transactions`, {
+      fetch(`${API_ORIGIN}/api/finance/sync-transactions`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

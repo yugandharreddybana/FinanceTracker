@@ -1,4 +1,4 @@
-import { MIDDLEWARE_BASE } from './api';
+import { API_ORIGIN } from './api';
 import { moneyText } from '../lib/money';
 
 export interface ForecastData {
@@ -58,7 +58,7 @@ export interface AIInsight {
 
 class AIService {
   private get baseUrl() {
-    return `${MIDDLEWARE_BASE}/api/ai`;
+    return `${API_ORIGIN}/api/ai`;
   }
 
   async getInsights(transactions: any[], selectedBank: string = 'ALL'): Promise<AIInsight[]> {

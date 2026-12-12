@@ -4,10 +4,13 @@ import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.financetracker.dto.AuthUserDto;
 import com.financetracker.model.AppUser;
+import com.financetracker.notify.PasswordMailer;
 import com.financetracker.security.AuthCookieService;
 import com.financetracker.security.JwtTokenService;
 import com.financetracker.security.RefreshSessionService;
 import com.financetracker.service.UserService;
+import com.financetracker.sync.CacheEntry;
+import com.financetracker.sync.CacheEntryRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.Email;
@@ -23,6 +26,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
@@ -35,9 +40,16 @@ public class AuthController {
     private final JwtTokenService jwtTokenService;
     private final RefreshSessionService refreshSessionService;
     private final AuthCookieService authCookieService;
+    private final PasswordMailer passwordMailer;
+    private final CacheEntryRepository cacheEntryRepository;
 
     @Value("${DEMO_PASSWORD:}")
     private String demoPassword;
+
+    @Value("${FRONTEND_URL:http://localhost:5174}")
+    private String frontendUrl;
+
+    private final SecureRandom secureRandom = new SecureRandom();
 
     @PostMapping("/register")
     public ResponseEntity<Map<String, AuthUserDto>> register(
@@ -94,6 +106,29 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("user", AuthUserDto.from(user)));
     }
 
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, Object>> forgotPassword(@RequestBody ForgotPasswordRequest request) {
+        String email = request.getEmail() == null ? "" : request.getEmail().trim().toLowerCase();
+        if (!email.isBlank()) {
+            Optional<AppUser> user = userService.findByEmail(email);
+            if (user.isPresent() && passwordMailer.configured()) {
+                String otp = String.format("%06d", secureRandom.nextInt(1_000_000));
+                cacheEntryRepository.save(CacheEntry.builder()
+                        .cacheKey("pwd_otp:" + email)
+                        .payload("\"" + otp + "\"")
+                        .expiresAt(Instant.now().plusSeconds(900))
+                        .build());
+                String link = frontendUrl.split(",")[0].trim().replaceAll("/$", "")
+                        + "/reset-password?email=" + email;
+                passwordMailer.sendPasswordReset(email, otp, link);
+            }
+        }
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "If that email exists, a reset code has been sent."
+        ));
+    }
+
     @PostMapping("/change-password")
     public ResponseEntity<Void> changePassword(@RequestBody ChangePasswordRequest request) {
         validatePassword(request.getNewPassword());
@@ -102,10 +137,23 @@ public class AuthController {
     }
 
     @PostMapping("/reset-password")
-    public ResponseEntity<Void> resetPassword(@RequestBody ResetPasswordRequest request) {
+    public ResponseEntity<Map<String, Boolean>> resetPassword(@RequestBody ResetPasswordRequest request) {
         validatePassword(request.getNewPassword());
-        userService.forceResetPassword(request.getEmail(), request.getNewPassword());
-        return ResponseEntity.ok().build();
+        String email = request.getEmail() == null ? "" : request.getEmail().trim().toLowerCase();
+        String otp = request.getOtp() == null ? "" : request.getOtp().trim();
+        if (email.isBlank() || otp.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Either email+otp OR token must be supplied");
+        }
+        CacheEntry entry = cacheEntryRepository.findById("pwd_otp:" + email)
+                .filter(e -> e.getExpiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired reset code"));
+        String stored = entry.getPayload() == null ? "" : entry.getPayload().replace("\"", "");
+        if (!stored.equals(otp)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired reset code");
+        }
+        userService.forceResetPassword(email, request.getNewPassword());
+        cacheEntryRepository.deleteById("pwd_otp:" + email);
+        return ResponseEntity.ok(Map.of("ok", true));
     }
 
     @PostMapping("/verify-email")
@@ -199,8 +247,20 @@ public class AuthController {
 
     @Data
     @JsonIgnoreProperties(ignoreUnknown = false)
+    public static class ForgotPasswordRequest {
+        private String email;
+
+        @JsonAnySetter
+        public void rejectUnknown(String key, Object value) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid request");
+        }
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = false)
     public static class ResetPasswordRequest {
         private String email;
+        private String otp;
         private String newPassword;
 
         @JsonAnySetter
