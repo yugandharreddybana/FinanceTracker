@@ -10,7 +10,7 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 
-const DEFAULT_FILES = ['.env.example', path.join('packages', 'frontend', '.env.example')];
+const DEFAULT_FILES = ['.env.example'];
 
 function duplicateKeysInFile(absPath, relPath) {
   if (!fs.existsSync(absPath)) return [];

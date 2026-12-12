@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { rateLimit } from "express-rate-limit";
+import { Decimal, money } from "../../shared/money.js";
 import { authMiddleware } from "../middleware/auth.js";
 import {
   normalizeProcessInputItems,
@@ -1258,18 +1259,18 @@ router.post("/forecast", authMiddleware, aiLimiter, async (req, res) => {
 // 8. Tax Suggestions
 // ---------------------------------------------------------------------------
 
-function parsePotentialSavings(value: unknown): number {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return Math.max(0, Math.round(value));
+function parsePotentialSavings(value: unknown): string {
+  const raw = typeof value === "number" && Number.isFinite(value)
+    ? String(value)
+    : typeof value === "string"
+      ? value.replace(/[^0-9.-]/g, "")
+      : "0";
+  try {
+    const parsed = new Decimal(raw || "0");
+    return money(parsed.isNegative() ? "0" : parsed, 4);
+  } catch {
+    return "0.0000";
   }
-
-  if (typeof value === 'string') {
-    const digits = value.replace(/[^0-9.-]/g, '');
-    const parsed = Number.parseFloat(digits);
-    return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
-  }
-
-  return 0;
 }
 
 function normalizeDifficulty(value: unknown): 'easy' | 'medium' | 'hard' {

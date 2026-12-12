@@ -1,34 +1,37 @@
-import { Router, Request, Response } from "express";
+import { Router } from "express";
+import { asyncHandler, HttpError, requireUser } from "../lib/http.js";
 import { authMiddleware } from "../middleware/auth.js";
+import { consumeAiCredit, subscriptionSummary, syncSubscription } from "../services/subscription.js";
+import { normalizeTier, type PlanTier } from "../services/plans.js";
 
 const router = Router();
-const JAVA_BASE = process.env.JAVA_BACKEND_URL || process.env.BACKEND_URL || "http://localhost:8081";
 
-async function proxySubscription(req: Request, res: Response, path: string, method: string) {
-  const user = (req as any).user;
-  const userId = user?.uid;
-  const authToken =
-    req.headers.authorization ||
-    ((req as any).cookies?.auth_token ? `Bearer ${(req as any).cookies.auth_token}` : undefined);
+router.get("/me", authMiddleware, asyncHandler(async (req, res) => {
+  res.json(await subscriptionSummary(requireUser(req).uid));
+}));
 
-  try {
-    const response = await fetch(`${JAVA_BASE}/api/subscription${path}`, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        ...(authToken ? { Authorization: authToken as string } : {}),
-        ...(userId ? { "X-User-Id": userId } : {}),
-      },
-      body: method !== "GET" ? JSON.stringify(req.body ?? {}) : undefined,
-    });
-    const data = await response.json().catch(() => ({}));
-    return res.status(response.status).json(data);
-  } catch (err) {
-    console.error("[subscription] proxy error:", err);
-    return res.status(503).json({ error: "Subscription service unavailable" });
-  }
-}
+router.post("/consume-ai", authMiddleware, asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  await consumeAiCredit(user.uid);
+  res.json((await subscriptionSummary(user.uid)).ai);
+}));
 
-router.get("/me", authMiddleware, (req, res) => proxySubscription(req, res, "/me", "GET"));
+router.put("/sync", asyncHandler(async (req, res) => {
+  const secret = process.env.SUBSCRIPTION_SYNC_SECRET;
+  if (!secret || req.get("x-subscription-sync-secret") !== secret) throw new HttpError(403, "Forbidden");
+  const userId = String(req.body?.userId || "");
+  if (!userId) throw new HttpError(400, "userId is required");
+  const tier = normalizeTier(String(req.body?.planTier || "FREE"));
+  await syncSubscription({
+    userId,
+    planTier: tier as PlanTier,
+    stripeCustomerId: req.body?.stripeCustomerId,
+    stripeSubscriptionId: req.body?.stripeSubscriptionId,
+    subscriptionStatus: req.body?.subscriptionStatus,
+    currentPeriodEnd: req.body?.currentPeriodEnd,
+    billingCurrency: req.body?.billingCurrency,
+  });
+  res.json({ ok: true });
+}));
 
-export { router as subscriptionRouter };
+export const subscriptionRouter = router;

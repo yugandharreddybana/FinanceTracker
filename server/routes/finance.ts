@@ -1,629 +1,262 @@
-import { Router, Request, Response } from "express";
-import { rateLimit } from "express-rate-limit";
+import { Router } from "express";
+import rateLimit from "express-rate-limit";
+import crypto from "node:crypto";
+import { asyncHandler, assertId, requireUser } from "../lib/http.js";
 import { authMiddleware } from "../middleware/auth.js";
-import { Redis } from "ioredis";
-import crypto from "crypto";
-
-const IS_PROD = process.env.NODE_ENV === "production";
-const DEBUG_PROXY = !IS_PROD && process.env.DEBUG_PROXY === "true";
-const STRICT_FINANCE_RATE_LIMIT =
-  IS_PROD || process.env.STRICT_PROXY_RATE_LIMIT === "true";
-
-function sanitizeUpstreamForClient(status: number, data: unknown): Record<string, unknown> {
-  if (!IS_PROD) {
-    return typeof data === "object" && data !== null && !Array.isArray(data)
-      ? { ...(data as Record<string, unknown>) }
-      : { detail: data };
-  }
-  const safe: Record<string, unknown> = { rawStatusCode: status };
-  if (data && typeof data === "object" && !Array.isArray(data)) {
-    const o = data as Record<string, unknown>;
-    const msg = o.error ?? o.message;
-    if (typeof msg === "string" && msg.length > 0 && msg.length <= 280) {
-      safe.error = msg;
-    } else {
-      safe.error = "Upstream request failed";
-    }
-    const cid = o.correlationId;
-    if (typeof cid === "string" && cid.length <= 80) {
-      safe.correlationId = cid;
-    }
-  } else {
-    safe.error = "Upstream request failed";
-  }
-  return safe;
-}
+import * as ledger from "../services/ledger.js";
+import * as resources from "../services/resources.js";
+import * as loans from "../services/loans.js";
+import * as family from "../services/family.js";
+import * as audit from "../services/audit.js";
+import { dashboardSnapshot } from "../services/resources.js";
+import { db } from "../lib/prisma.js";
 
 const router = Router();
+const strict = process.env.NODE_ENV === "production" || process.env.STRICT_PROXY_RATE_LIMIT === "true";
 
-// Auth guard — applied ONCE only (fix for FLAW #11: was applied twice)
 router.use(authMiddleware);
-
-// General rate limit: 200 requests per 15 minutes per IP
-const financeLimiter = rateLimit({
+router.use(rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: STRICT_FINANCE_RATE_LIMIT ? 200 : 5000,
+  max: strict ? 200 : 5000,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests, please try again later" },
-});
-router.use(financeLimiter);
+}));
 
-const BACKEND_URL = process.env.JAVA_BACKEND_URL || process.env.BACKEND_URL || "http://localhost:8081";
-const BACKEND_API = `${BACKEND_URL}/api/finance`;
+router.get("/transactions", asyncHandler(async (req, res) => {
+  res.json(await ledger.listTransactions(requireUser(req).uid));
+}));
 
-// FLAW #2 FIX: Redis client for sync-transaction cache (replaces in-process Map)
-// Falls back gracefully if Redis is not configured so local dev still works.
-let redis: Redis | null = null;
-try {
-  if (process.env.REDIS_URL) {
-    redis = new Redis(process.env.REDIS_URL!);
-    redis.on("error", (err: Error) => console.error("[Redis] connection error:", err.message));
-  }
-} catch (e) {
-  console.warn("[Redis] not available — sync-transactions cache disabled");
-}
+router.post("/transactions", asyncHandler(async (req, res) => {
+  const key = req.get("x-idempotency-key");
+  const created = await ledger.createTransaction(requireUser(req).uid, req.body || {}, key);
+  res.status(201).json(created);
+}));
 
-const SYNC_TTL_SECONDS = 3600; // 1-hour TTL on cached transaction lists
+router.put("/transactions/:id", asyncHandler(async (req, res) => {
+  res.json(await ledger.updateTransaction(requireUser(req).uid, assertId(req.params.id), req.body || {}));
+}));
 
-// Phase3.0003 caps for /sync-transactions
-const MAX_SYNC_TRANSACTIONS = 5000;
-const MAX_SYNC_PAYLOAD_BYTES = 1_000_000;
+router.patch("/transactions/bulk", asyncHandler(async (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((id: unknown) => typeof id === "string") : [];
+  const count = await ledger.bulkUpdateTransactions(requireUser(req).uid, ids, req.body?.updates || {});
+  res.json({ updated: count });
+}));
 
-// Phase3.0005: every dynamic path segment that comes from the client must match
-// this shape before we forward it to Spring. Stops control chars, slashes, and
-// pathologically long IDs from poisoning the upstream router.
-const ID_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
-const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]{1,254}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}$/;
+router.post("/transactions/bulk-delete", asyncHandler(async (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((id: unknown) => typeof id === "string") : [];
+  const count = await ledger.bulkDeleteTransactions(requireUser(req).uid, ids);
+  res.json({ deleted: count });
+}));
 
-function requireValidId(req: Request, res: Response, value: string, label = "id"): boolean {
-  if (!ID_PATTERN.test(value)) {
-    res.status(400).json({ error: `Invalid ${label}` });
-    return false;
-  }
-  return true;
-}
+router.delete("/transactions/:id", asyncHandler(async (req, res) => {
+  await ledger.deleteTransaction(requireUser(req).uid, assertId(req.params.id));
+  res.status(204).end();
+}));
 
-function requireValidEmail(req: Request, res: Response, value: string): boolean {
-  if (!EMAIL_PATTERN.test(value)) {
-    res.status(400).json({ error: "Invalid email" });
-    return false;
-  }
-  return true;
-}
+router.post("/transactions/:id/recategorise", asyncHandler(async (req, res) => {
+  res.json(await ledger.recategoriseTransaction(requireUser(req).uid, assertId(req.params.id), String(req.body?.category || "")));
+}));
 
-// ---------------------------------------------------------------------------
-// Generic proxy helper — forwards requests to Spring Boot
-// ---------------------------------------------------------------------------
-
-async function proxyToBackend(req: Request, res: Response, path: string, method?: string) {
-  if (!path.startsWith('/') || /\.\./.test(path)) {
-    res.status(400).json({ error: "Invalid request path" });
-    return;
-  }
-
-  try {
-    const url = `${BACKEND_API}${path}`;
-    const user = (req as any).user;
-    const userId = user?.uid;
-
-    const authToken =
-      req.headers.authorization ||
-      ((req as any).cookies?.auth_token ? `Bearer ${(req as any).cookies.auth_token}` : undefined);
-
-    const options: RequestInit = {
-      method: method || req.method,
-      headers: {
-        "Content-Type": "application/json",
-        ...(authToken ? { Authorization: authToken } : {}),
-        ...(userId ? { "X-User-Id": userId } : {}),
-      },
-    };
-
-    if (["POST", "PUT", "PATCH"].includes(options.method!)) {
-      let body = req.body;
-      if (typeof body === "object" && body !== null) {
-        // Force userId from token — never trust client-supplied userId
-        body = { ...body, userId };
-      }
-      options.body = JSON.stringify(body);
-    }
-
-    const response = await fetch(url, options);
-
-    if (response.status === 204) {
-      return res.status(204).send();
-    }
-
-    const data = await response.json().catch(() => null);
-    if (response.status >= 400) {
-      if (!IS_PROD && DEBUG_PROXY) {
-        return res.status(response.status).json({
-          error: "PROXIED_DEBUG_ERROR",
-          rawStatusCode: response.status,
-          rawBody: sanitizeUpstreamForClient(response.status, data),
-        });
-      }
-      const safe = sanitizeUpstreamForClient(response.status, data);
-      return res.status(response.status).json({
-        error: typeof safe.error === "string" ? safe.error : "Request failed",
-        ...(typeof safe.correlationId === "string" ? { correlationId: safe.correlationId } : {}),
-      });
-    }
-    res.status(response.status).json(data);
-  } catch (err: any) {
-    res.status(502).json(
-      IS_PROD ? { error: "Backend unavailable" } : { error: "Backend unavailable", diag: err.message }
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Transactions
-// FLAW #1 FIX: Proxy now injects X-Idempotency-Key header so the backend
-//              can enforce UNIQUE(user_id, idempotency_key) at DB level.
-// ---------------------------------------------------------------------------
-
-router.get("/transactions", (req, res) => proxyToBackend(req, res, "/transactions"));
-
-router.post("/transactions", (req: Request, res: Response) => {
-  // Generate idempotency key from client-supplied key OR a fresh UUID
-  const idempotencyKey =
-    (req.headers["x-idempotency-key"] as string) ||
-    crypto.randomUUID();
-  // Attach to downstream request so Spring Boot can deduplicate
-  req.headers["x-idempotency-key"] = idempotencyKey;
-  // Return the key to the client so they can safely retry
-  res.setHeader("X-Idempotency-Key", idempotencyKey);
-  return proxyToBackend(req, res, "/transactions");
-});
-
-router.put("/transactions/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/transactions/${encodeURIComponent(req.params.id)}`);
-});
-router.patch("/transactions/bulk", (req, res) => proxyToBackend(req, res, "/transactions/bulk"));
-router.post("/transactions/bulk-delete", (req, res) => proxyToBackend(req, res, "/transactions/bulk-delete"));
-router.delete("/transactions/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/transactions/${encodeURIComponent(req.params.id)}`);
-});
-
-// ---------------------------------------------------------------------------
-// Accounts
-// ---------------------------------------------------------------------------
-
-router.get("/accounts", (req, res) => proxyToBackend(req, res, "/accounts"));
-router.post("/accounts", (req, res) => proxyToBackend(req, res, "/accounts"));
-router.put("/accounts/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/accounts/${encodeURIComponent(req.params.id)}`);
-});
-router.delete("/accounts/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/accounts/${encodeURIComponent(req.params.id)}`);
-});
-
-// ---------------------------------------------------------------------------
-// Budgets
-// ---------------------------------------------------------------------------
-
-router.get("/budgets", (req, res) => proxyToBackend(req, res, "/budgets"));
-router.post("/budgets", (req, res) => proxyToBackend(req, res, "/budgets"));
-router.put("/budgets/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/budgets/${encodeURIComponent(req.params.id)}`);
-});
-router.delete("/budgets/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/budgets/${encodeURIComponent(req.params.id)}`);
-});
-
-// ---------------------------------------------------------------------------
-// Loans
-// ---------------------------------------------------------------------------
-
-router.get("/loans", (req, res) => proxyToBackend(req, res, "/loans"));
-router.post("/loans", (req, res) => proxyToBackend(req, res, "/loans"));
-router.put("/loans/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/loans/${encodeURIComponent(req.params.id)}`);
-});
-router.delete("/loans/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/loans/${encodeURIComponent(req.params.id)}`);
-});
-
-// ---------------------------------------------------------------------------
-// Savings Goals
-// ---------------------------------------------------------------------------
-
-router.get("/savings-goals", (req, res) => proxyToBackend(req, res, "/savings-goals"));
-router.post("/savings-goals", (req, res) => proxyToBackend(req, res, "/savings-goals"));
-router.put("/savings-goals/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/savings-goals/${encodeURIComponent(req.params.id)}`);
-});
-router.delete("/savings-goals/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/savings-goals/${encodeURIComponent(req.params.id)}`);
-});
-
-// ---------------------------------------------------------------------------
-// Recurring Payments
-// ---------------------------------------------------------------------------
-
-router.get("/recurring-payments", (req, res) => proxyToBackend(req, res, "/recurring-payments"));
-router.post("/recurring-payments", (req, res) => proxyToBackend(req, res, "/recurring-payments"));
-router.put("/recurring-payments/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/recurring-payments/${encodeURIComponent(req.params.id)}`);
-});
-router.delete("/recurring-payments/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/recurring-payments/${encodeURIComponent(req.params.id)}`);
-});
-
-// ---------------------------------------------------------------------------
-// Income Sources
-// ---------------------------------------------------------------------------
-
-router.get("/income-sources", (req, res) => proxyToBackend(req, res, "/income-sources"));
-router.post("/income-sources", (req, res) => proxyToBackend(req, res, "/income-sources"));
-router.put("/income-sources/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/income-sources/${encodeURIComponent(req.params.id)}`);
-});
-router.delete("/income-sources/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/income-sources/${encodeURIComponent(req.params.id)}`);
-});
-
-// ---------------------------------------------------------------------------
-// Investments
-// ---------------------------------------------------------------------------
-
-router.get("/investments", (req, res) => proxyToBackend(req, res, "/investments"));
-router.post("/investments", (req, res) => proxyToBackend(req, res, "/investments"));
-router.put("/investments/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/investments/${encodeURIComponent(req.params.id)}`);
-});
-router.delete("/investments/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  return proxyToBackend(req, res, `/investments/${encodeURIComponent(req.params.id)}`);
-});
-
-// ---------------------------------------------------------------------------
-// User Profiles (scoped to authenticated user only)
-// ---------------------------------------------------------------------------
-
-router.post("/user-profiles", (req, res) => proxyToBackend(req, res, "/user-profiles"));
-router.get("/user-profiles/by-email/:email", (req, res) => {
-  const callerEmail = (req as any).user?.email as string | undefined;
-  if (!callerEmail) return res.status(401).json({ error: "Unauthorized" });
-  if (!requireValidEmail(req, res, req.params.email)) return;
-  // Phase4.0002 stub: caller can only look up themselves. Spring backend
-  // additionally enforces ownership via X-User-Id once Phase 4 fixes land.
-  if (req.params.email.toLowerCase() !== callerEmail.toLowerCase()) {
-    return res.status(403).json({ error: "Forbidden" });
-  }
-  return proxyToBackend(req, res, `/user-profiles/by-email/${encodeURIComponent(req.params.email)}`);
-});
-router.get("/user-profiles/:id", (req, res) => {
-  const userId = (req as any).user?.uid;
-  if (!requireValidId(req, res, req.params.id)) return;
-  if (req.params.id !== userId) return res.status(403).json({ error: "Forbidden" });
-  return proxyToBackend(req, res, `/user-profiles/${encodeURIComponent(req.params.id)}`);
-});
-router.put("/user-profiles/:id", (req, res) => {
-  const userId = (req as any).user?.uid;
-  if (!requireValidId(req, res, req.params.id)) return;
-  if (req.params.id !== userId) return res.status(403).json({ error: "Forbidden" });
-  return proxyToBackend(req, res, `/user-profiles/${encodeURIComponent(req.params.id)}`);
-});
-router.delete("/user-profiles/:id", (req, res) => {
-  const userId = (req as any).user?.uid;
-  if (!requireValidId(req, res, req.params.id)) return;
-  if (req.params.id !== userId) return res.status(403).json({ error: "Forbidden" });
-  return proxyToBackend(req, res, `/user-profiles/${encodeURIComponent(req.params.id)}`);
-});
-
-router.delete("/user-profiles/by-email/:email", async (req, res) => {
-  const userId = (req as any).user?.uid;
-  const callerEmail = (req as any).user?.email as string | undefined;
-  if (!userId || !callerEmail) return res.status(401).json({ error: "Unauthorized" });
-  if (!requireValidEmail(req, res, req.params.email)) return;
-  if (req.params.email.toLowerCase() !== callerEmail.toLowerCase()) {
-    return res.status(403).json({ error: "Forbidden" });
-  }
-  try {
-    const authToken = req.headers.authorization ||
-      ((req as any).cookies?.auth_token ? `Bearer ${(req as any).cookies.auth_token}` : undefined);
-
-    const del = await fetch(`${BACKEND_API}/user-profiles/by-email/${encodeURIComponent(req.params.email)}`, {
-      method: "DELETE",
-      headers: { 
-        "X-User-Id": userId,
-        ...(authToken ? { "Authorization": authToken } : {})
-      },
-    });
-    await fetch(`${BACKEND_API}/user-profiles/purge/${encodeURIComponent(userId)}`, {
-      method: "DELETE",
-      headers: { 
-        "X-User-Id": userId,
-        ...(authToken ? { "Authorization": authToken } : {})
-      },
-    });
-    res.status(del.status).send();
-  } catch {
-    res.status(502).json({ error: "Backend unavailable" });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// FLAW #2 FIX: sync-transactions now backed by Redis, not in-process Map
-// ---------------------------------------------------------------------------
-
-router.post("/sync-transactions", async (req, res) => {
-  const userId = (req as any).user?.uid;
-  if (!userId) {
-    res.status(401).json({ error: 'Authentication required' });
-    return;
-  }
+router.post("/sync-transactions", asyncHandler(async (req, res) => {
   const transactions = Array.isArray(req.body?.transactions) ? req.body.transactions : [];
-  // Phase3.0003: hard caps prevent a single user from exhausting the Redis cache.
-  if (transactions.length > MAX_SYNC_TRANSACTIONS) {
-    return res.status(413).json({ error: `Too many transactions (max ${MAX_SYNC_TRANSACTIONS})` });
-  }
-  const serialised = JSON.stringify(transactions);
-  if (Buffer.byteLength(serialised, "utf8") > MAX_SYNC_PAYLOAD_BYTES) {
-    return res.status(413).json({ error: "Transaction payload exceeds size limit" });
-  }
-  if (redis) {
-    await redis.setex(`txn_cache:${userId}`, SYNC_TTL_SECONDS, serialised);
-  }
+  await ledger.syncTransactions(requireUser(req).uid, transactions, req.body?.voidMissing === true);
   res.json({ ok: true, count: transactions.length });
-});
+}));
 
-router.get("/sync-transactions", async (req, res) => {
-  const userId = (req as any).user?.uid;
-  if (!userId) {
-    res.status(401).json({ error: 'Authentication required' });
+router.get("/sync-transactions", asyncHandler(async (_req, res) => {
+  res.json({ transactions: [] });
+}));
+
+function crud(
+  path: string,
+  list: (userId: string) => Promise<unknown>,
+  create: (userId: string, body: Record<string, unknown>) => Promise<unknown>,
+  update: (userId: string, id: string, body: Record<string, unknown>) => Promise<unknown>,
+  remove: (userId: string, id: string) => Promise<void>,
+) {
+  router.get(path, asyncHandler(async (req, res) => res.json(await list(requireUser(req).uid))));
+  router.post(path, asyncHandler(async (req, res) => res.status(201).json(await create(requireUser(req).uid, req.body || {}))));
+  router.put(`${path}/:id`, asyncHandler(async (req, res) => {
+    res.json(await update(requireUser(req).uid, assertId(req.params.id), req.body || {}));
+  }));
+  router.delete(`${path}/:id`, asyncHandler(async (req, res) => {
+    await remove(requireUser(req).uid, assertId(req.params.id));
+    res.status(204).end();
+  }));
+}
+
+crud("/accounts", resources.listAccounts, async (userId, body) => resources.createAccount(userId, body), resources.updateAccount, resources.deleteAccount);
+crud("/budgets", resources.listBudgets, async (userId, body) => resources.createBudget(userId, body), resources.updateBudget, resources.deleteBudget);
+crud("/savings-goals", resources.listGoals, async (userId, body) => resources.createGoal(userId, body), resources.updateGoal, resources.deleteGoal);
+crud("/income-sources", resources.listIncome, async (userId, body) => resources.createIncome(userId, body), resources.updateIncome, resources.deleteIncome);
+crud("/investments", resources.listInvestments, async (userId, body) => resources.createInvestment(userId, body), resources.updateInvestment, resources.deleteInvestment);
+crud("/recurring-payments", resources.listRecurring, async (userId, body) => resources.createRecurring(userId, body), resources.updateRecurring, resources.deleteRecurring);
+crud("/loans", loans.listLoans, async (userId, body) => loans.createLoan(userId, body), async (userId, id, body) => loans.updateLoan(userId, id, body), loans.deleteLoan);
+
+router.get("/dashboard/snapshot", asyncHandler(async (req, res) => {
+  res.json(await dashboardSnapshot(requireUser(req).uid));
+}));
+
+router.get("/family", asyncHandler(async (req, res) => res.json(await family.listFamilies(requireUser(req).uid))));
+router.get("/family/:id", asyncHandler(async (req, res) => res.json(await family.getFamily(requireUser(req).uid, assertId(req.params.id)))));
+router.post("/family", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  res.status(201).json(await family.createFamily(user.uid, String(req.body?.name || ""), String(req.body?.adminName || user.name)));
+}));
+router.put("/family/:id", asyncHandler(async (req, res) => {
+  res.json(await family.updateFamily(requireUser(req).uid, assertId(req.params.id), req.body || {}));
+}));
+router.delete("/family/:id", asyncHandler(async (req, res) => {
+  await family.deleteFamily(requireUser(req).uid, assertId(req.params.id));
+  res.status(204).end();
+}));
+router.post("/family/:id/members", asyncHandler(async (req, res) => {
+  res.json(await family.addFamilyMember(requireUser(req).uid, assertId(req.params.id), String(req.body?.name || ""), String(req.body?.role || "Member")));
+}));
+router.delete("/family/:id/members/:uid", asyncHandler(async (req, res) => {
+  res.json(await family.removeFamilyMember(requireUser(req).uid, assertId(req.params.id), assertId(req.params.uid, "uid")));
+}));
+
+router.get("/audit-logs", asyncHandler(async (req, res) => res.json(await audit.listAuditLogs(requireUser(req).uid))));
+router.post("/audit-logs", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const logs = Array.isArray(req.body?.logs) ? req.body.logs : [req.body];
+  await audit.appendAuditLogs(user.uid, user.name, logs);
+  res.status(201).json({ ok: true });
+}));
+
+router.get("/user-profiles/by-email/:email", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  if (decodeURIComponent(req.params.email).toLowerCase() !== user.email.toLowerCase()) {
+    res.status(404).json({ error: "Profile not found" });
     return;
   }
-  if (redis) {
-    const cached = await redis.get(`txn_cache:${userId}`);
-    res.json({ transactions: cached ? JSON.parse(cached) : [] });
-  } else {
-    res.json({ transactions: [] });
+  const profile = await resourcesProfile(user.uid);
+  res.json(profile);
+}));
+
+router.get("/user-profiles/:id", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  if (req.params.id !== user.uid) {
+    res.status(404).json({ error: "Profile not found" });
+    return;
   }
-});
+  res.json(await resourcesProfile(user.uid));
+}));
 
-// ---------------------------------------------------------------------------
-// MCP Endpoints — auth-gated; 'spent' removed from update_budget input schema
-//
-// Phase3.0002: SSE clientId is now a cryptographic UUID rather than Date.now()
-// (which collided under bursty traffic), and the /mcp/message handler verifies
-// that the JWT owner matches the SSE channel owner. Without this check, any
-// authenticated user could guess another's clientId and impersonate them.
-// ---------------------------------------------------------------------------
+router.put("/user-profiles/:id", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  if (req.params.id !== user.uid) {
+    res.status(404).json({ error: "Profile not found" });
+    return;
+  }
+  res.json(await updateProfile(user.uid, req.body || {}));
+}));
 
-interface McpClient { id: string; userId: string; res: Response }
-const mcpClients = new Map<string, McpClient>();
+async function resourcesProfile(userId: string) {
+  const row = await db().userProfile.findUnique({ where: { id: userId } });
+  if (!row) return { id: userId, name: "", email: "", role: "USER", preferences: { theme: "dark", currency: "INR", language: "en", notifications: true } };
+  return row;
+}
+
+async function updateProfile(userId: string, body: Record<string, unknown>) {
+  const row = await db().userProfile.update({
+    where: { id: userId },
+    data: {
+      name: typeof body.name === "string" ? body.name : undefined,
+      timezone: typeof body.timezone === "string" ? body.timezone : undefined,
+      avatar: typeof body.avatar === "string" ? body.avatar : undefined,
+      preferences: body.preferences && typeof body.preferences === "object" ? (body.preferences as object) : undefined,
+    },
+  });
+  return row;
+}
+
+const mcpClients = new Map<string, { userId: string; res: import("express").Response }>();
 
 router.get("/mcp/sse", (req, res) => {
-  const userId = (req as any).user?.uid;
-  if (!userId) return res.status(401).end();
+  const user = req.user;
+  if (!user) {
+    res.status(401).end();
+    return;
+  }
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
-  res.setHeader("X-Accel-Buffering", "no");
-
   const clientId = crypto.randomUUID();
-  const messageEndpoint = `/api/finance/mcp/message?clientId=${clientId}`;
-  res.write(`event: endpoint\ndata: ${messageEndpoint}\n\n`);
-
-  const keepAlive = setInterval(() => {
-    res.write(': keep-alive\n\n');
-  }, 30000);
-
-  mcpClients.set(clientId, { id: clientId, userId, res });
-
+  res.write(`event: endpoint\ndata: /api/finance/mcp/message?clientId=${clientId}\n\n`);
+  const keepAlive = setInterval(() => res.write(": keep-alive\n\n"), 30000);
+  mcpClients.set(clientId, { userId: user.uid, res });
   req.on("close", () => {
     clearInterval(keepAlive);
     mcpClients.delete(clientId);
   });
 });
 
-// Phase3.0004: per-tool whitelist — keys NOT in this list are dropped before
-// forwarding to the backend. Stops mass-assignment of server-managed fields
-// (spent, current, idempotencyKey, userId) via the MCP transport.
-const MCP_ALLOWED_FIELDS: Record<string, string[]> = {
-  create_transaction: ["merchant", "amount", "currency", "date", "category", "type", "account", "description"],
-  create_budget: ["category", "limit", "currency", "periodType", "periodStart", "periodEnd"],
-  create_savings_goal: ["name", "target", "deadline", "currency"],
-  update_budget: ["limit", "periodType", "periodStart", "periodEnd"],
-  // Pure GET tools have no body; the entry exists only so the lookup is exhaustive.
-  get_transactions: [],
-  get_accounts: [],
-  get_budgets: [],
-  get_savings_goals: [],
-  get_investments: [],
-  get_loans: [],
-};
-
-function pickAllowed(name: string, args: Record<string, any>): Record<string, any> {
-  const allowed = MCP_ALLOWED_FIELDS[name] || [];
-  const out: Record<string, any> = {};
-  for (const key of allowed) {
-    if (args && Object.prototype.hasOwnProperty.call(args, key)) out[key] = args[key];
-  }
-  return out;
-}
-
-router.post("/mcp/message", async (req, res) => {
-  const userId = (req as any).user?.uid;
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
-
-  // Phase3.0002: bind the SSE channel to the JWT owner. A malicious caller
-  // who guesses a clientId still cannot drive another user's session.
-  const clientId = (req.query.clientId as string) || "";
+router.post("/mcp/message", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const clientId = String(req.query.clientId || "");
   if (clientId) {
     const channel = mcpClients.get(clientId);
-    if (!channel) return res.status(404).json({ error: "Unknown SSE channel" });
-    if (channel.userId !== userId) return res.status(403).json({ error: "Forbidden" });
-  }
-
-  const { method, params, id } = req.body;
-
-  let result: any = null;
-  let error: any = null;
-
-  try {
-    if (method === "tools/list") {
-      result = {
-        tools: [
-          { name: "get_transactions", description: "Get all financial transactions", inputSchema: { type: "object", properties: {} } },
-          { name: "get_accounts", description: "Get all bank accounts and balances", inputSchema: { type: "object", properties: {} } },
-          { name: "get_budgets", description: "Get all budget categories and limits", inputSchema: { type: "object", properties: {} } },
-          {
-            name: "create_transaction",
-            description: "Record a new financial transaction (expense or income)",
-            inputSchema: {
-              type: "object",
-              properties: {
-                merchant: { type: "string" },
-                amount: { type: "number" },
-                currency: { type: "string" },
-                date: { type: "string", description: "ISO date: YYYY-MM-DD" },
-                category: { type: "string" },
-                type: { type: "string", enum: ["EXPENSE", "INCOME"] },
-                account: { type: "string" }
-              },
-              required: ["merchant", "amount", "type"]
-            }
-          },
-          {
-            name: "create_budget",
-            description: "Create a new budget",
-            inputSchema: {
-              type: "object",
-              properties: {
-                category: { type: "string" },
-                limit: { type: "number" },
-                currency: { type: "string" },
-                periodType: { type: "string", enum: ["MONTHLY", "WEEKLY", "CUSTOM"], description: "Budget period type" },
-                periodStart: { type: "string", description: "Period start date YYYY-MM-DD" },
-                periodEnd: { type: "string", description: "Period end date YYYY-MM-DD" }
-              },
-              required: ["category", "limit"]
-            }
-          },
-          {
-            name: "update_budget",
-            description: "Update a budget limit, category, or period. NOTE: 'spent' is computed server-side and cannot be set directly.",
-            inputSchema: {
-              type: "object",
-              properties: {
-                id: { type: "string" },
-                limit: { type: "number" },
-                // FLAW #4 FIX: 'spent' intentionally excluded — server-computed only
-                periodType: { type: "string", enum: ["MONTHLY", "WEEKLY", "CUSTOM"] },
-                periodStart: { type: "string" },
-                periodEnd: { type: "string" }
-              },
-              required: ["id"]
-            }
-          },
-          {
-            name: "get_savings_goals",
-            description: "List all savings goals",
-            inputSchema: { type: "object", properties: {} }
-          },
-          {
-            name: "create_savings_goal",
-            description: "Create a savings goal",
-            inputSchema: {
-              type: "object",
-              properties: {
-                name: { type: "string" },
-                target: { type: "number" },
-                deadline: { type: "string" }
-              },
-              required: ["name", "target"]
-            }
-          },
-          {
-            name: "get_investments",
-            description: "List investments",
-            inputSchema: { type: "object", properties: {} }
-          },
-          {
-            name: "get_loans",
-            description: "List all loans",
-            inputSchema: { type: "object", properties: {} }
-          }
-        ],
-      };
-    } else if (method === "tools/call") {
-      const { name, arguments: args } = params || {};
-      const toolMap: Record<string, { endpoint: string; method: string }> = {
-        "get_transactions": { endpoint: "/transactions", method: "GET" },
-        "get_accounts": { endpoint: "/accounts", method: "GET" },
-        "get_budgets": { endpoint: "/budgets", method: "GET" },
-        "create_transaction": { endpoint: "/transactions", method: "POST" },
-        "create_budget": { endpoint: "/budgets", method: "POST" },
-        "get_savings_goals": { endpoint: "/savings-goals", method: "GET" },
-        "create_savings_goal": { endpoint: "/savings-goals", method: "POST" },
-        "get_investments": { endpoint: "/investments", method: "GET" },
-        "get_loans": { endpoint: "/loans", method: "GET" },
-      };
-
-      const tool = toolMap[name];
-      if (!tool) {
-        error = { code: -32601, message: "Tool not found" };
-      } else {
-        let endpoint = tool.endpoint;
-        let httpMethod = tool.method;
-        let body: string | undefined;
-
-        if (name === "update_budget") {
-          if (!args?.id || !ID_PATTERN.test(String(args.id))) {
-            error = { code: -32602, message: "update_budget requires a valid id" };
-          } else {
-            endpoint = `/budgets/${encodeURIComponent(String(args.id))}`;
-            httpMethod = "PUT";
-            body = JSON.stringify({ ...pickAllowed("update_budget", args), userId });
-          }
-        } else if (httpMethod !== "GET") {
-          // Phase3.0004: only fields explicitly whitelisted for the tool reach the
-          // backend; userId is forced from the verified JWT, never from args.
-          body = JSON.stringify({ ...pickAllowed(name, args || {}), userId });
-        }
-
-        if (!error) {
-          const response = await fetch(`${BACKEND_API}${endpoint}`, {
-            method: httpMethod,
-            headers: {
-              "Content-Type": "application/json",
-              ...(req.headers.authorization ? { Authorization: req.headers.authorization as string } : {}),
-              "X-User-Id": userId,
-            },
-            ...(body !== undefined ? { body } : {}),
-          });
-          const data = await response.json().catch(() => null);
-          result = { content: [{ type: "text", text: JSON.stringify(data) }] };
-        }
-      }
-    } else {
-      error = { code: -32601, message: "Method not found" };
+    if (!channel) {
+      res.status(404).json({ error: "Unknown SSE channel" });
+      return;
     }
-  } catch (err: any) {
-    error = { code: -32603, message: "Internal error" };
+    if (channel.userId !== user.uid) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
   }
+  const method = req.body?.method;
+  const id = req.body?.id;
+  if (method === "tools/list") {
+    res.json({ jsonrpc: "2.0", id, result: { tools: ["get_transactions", "get_accounts", "get_budgets", "get_savings_goals", "get_investments", "get_loans", "create_transaction", "create_budget", "create_savings_goal", "update_budget"] } });
+    return;
+  }
+  if (method !== "tools/call") {
+    res.status(400).json({ error: "Unsupported MCP method" });
+    return;
+  }
+  const name = String(req.body?.params?.name || "");
+  const args = (req.body?.params?.arguments || {}) as Record<string, unknown>;
+  let result: unknown;
+  switch (name) {
+    case "get_transactions":
+      result = await ledger.listTransactions(user.uid);
+      break;
+    case "get_accounts":
+      result = await resources.listAccounts(user.uid);
+      break;
+    case "get_budgets":
+      result = await resources.listBudgets(user.uid);
+      break;
+    case "get_savings_goals":
+      result = await resources.listGoals(user.uid);
+      break;
+    case "get_investments":
+      result = await resources.listInvestments(user.uid);
+      break;
+    case "get_loans":
+      result = await loans.listLoans(user.uid);
+      break;
+    case "create_transaction":
+      result = await ledger.createTransaction(user.uid, args);
+      break;
+    case "create_budget":
+      result = await resources.createBudget(user.uid, args);
+      break;
+    case "create_savings_goal":
+      result = await resources.createGoal(user.uid, args);
+      break;
+    case "update_budget":
+      result = await resources.updateBudget(user.uid, assertId(String(args.id || "")), args);
+      break;
+    default:
+      res.status(400).json({ error: "Unknown tool" });
+      return;
+  }
+  res.json({ jsonrpc: "2.0", id, result });
+}));
 
-  res.json({ jsonrpc: "2.0", id, result, error });
-});
-
-export { router as financeRouter };
+export const financeRouter = router;

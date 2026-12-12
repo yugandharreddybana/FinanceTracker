@@ -1,107 +1,84 @@
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
+import crypto from "node:crypto";
+import rateLimit from "express-rate-limit";
+import { Decimal, money } from "../../shared/money.js";
 import { authMiddleware } from "../middleware/auth.js";
+import { asyncHandler, HttpError } from "../lib/http.js";
 
-export const investmentRouter = Router();
+const router = Router();
+router.use(authMiddleware);
+router.use(rateLimit({
+  windowMs: 60 * 1000,
+  max: process.env.NODE_ENV === "production" ? 30 : 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests, please slow down" },
+}));
 
-// Phase3.0010: every investment route requires authentication and a tight
-// per-IP rate limit. Without auth, anonymous traffic could exhaust the owner's
-// Alpha Vantage quota or scrape the mock catalog.
-investmentRouter.use(authMiddleware);
-investmentRouter.use(
-  rateLimit({
-    windowMs: 60 * 1000,
-    max: process.env.NODE_ENV === "production" ? 30 : 1000,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { error: "Too many requests, please slow down" },
-  })
-);
-
-const ALPHA_VANTAGE_API_KEY = process.env.ALPHA_VANTAGE_API_KEY;
-
-function mockPriceVariation(upper: string, basePrice: number): number {
-  if (process.env.INVESTMENT_MOCK_JITTER === "random") {
-    return (Math.random() - 0.5) * basePrice * 0.002;
-  }
-  let h = 0;
-  for (let i = 0; i < upper.length; i++) {
-    h = (h * 31 + upper.charCodeAt(i)) | 0;
-  }
-  const unit = (Math.abs(h % 1001) / 1000 - 0.5) * 2;
-  return unit * basePrice * 0.002;
-}
-
-// NSE mock prices in INR for when no API key is configured
-const NSE_MOCK: Record<string, { price: number; change: number }> = {
-  RELIANCE:   { price: 2921.45,  change: 1.2  },
-  TCS:        { price: 3712.80,  change: -0.5 },
-  INFY:       { price: 1689.30,  change: 0.8  },
-  HDFCBANK:   { price: 1723.55,  change: 1.5  },
-  ICICIBANK:  { price: 1301.20,  change: -1.1 },
-  WIPRO:      { price: 293.75,   change: 0.6  },
-  TATAMOTORS: { price: 913.60,   change: 2.3  },
-  BAJFINANCE: { price: 6812.40,  change: -0.9 },
-  SBIN:       { price: 782.15,   change: 1.8  },
-  AXISBANK:   { price: 1098.90,  change: 0.4  },
-  KOTAKBANK:  { price: 1756.70,  change: -0.3 },
-  MARUTI:     { price: 11842.30, change: 1.1  },
-  SUNPHARMA:  { price: 1612.45,  change: 0.7  },
-  HCLTECH:    { price: 1823.60,  change: -0.6 },
-  LT:         { price: 3789.20,  change: 1.4  },
-  TATASTEEL:  { price: 154.30,   change: 2.1  },
-  ITC:        { price: 455.60,   change: 0.9  },
-  NIFTYBEES:  { price: 248.40,   change: 0.5  },
-  BANKBEES:   { price: 521.30,   change: 1.0  },
+const CATALOG: Record<string, { price: string; change: string }> = {
+  RELIANCE: { price: "2921.4500", change: "1.200000" },
+  TCS: { price: "3712.8000", change: "-0.500000" },
+  INFY: { price: "1689.3000", change: "0.800000" },
+  HDFCBANK: { price: "1723.5500", change: "1.500000" },
+  ICICIBANK: { price: "1301.2000", change: "-1.100000" },
+  WIPRO: { price: "293.7500", change: "0.600000" },
+  TATAMOTORS: { price: "913.6000", change: "2.300000" },
+  BAJFINANCE: { price: "6812.4000", change: "-0.900000" },
+  SBIN: { price: "782.1500", change: "1.800000" },
+  AXISBANK: { price: "1098.9000", change: "0.400000" },
+  KOTAKBANK: { price: "1756.7000", change: "-0.300000" },
+  MARUTI: { price: "11842.3000", change: "1.100000" },
+  SUNPHARMA: { price: "1612.4500", change: "0.700000" },
+  HCLTECH: { price: "1823.6000", change: "-0.600000" },
+  LT: { price: "3789.2000", change: "1.400000" },
+  TATASTEEL: { price: "154.3000", change: "2.100000" },
+  ITC: { price: "455.6000", change: "0.900000" },
+  NIFTYBEES: { price: "248.4000", change: "0.500000" },
+  BANKBEES: { price: "521.3000", change: "1.000000" },
 };
 
-investmentRouter.get("/stock/:symbol", async (req, res) => {
-  const { symbol } = req.params;
-  // Input validation: symbols must be alphanumeric (1-20 chars)
-  if (!symbol || !/^[A-Za-z0-9]{1,20}$/.test(symbol)) {
-    return res.status(400).json({ error: "Invalid symbol format" });
-  }
+function jitter(symbol: string, base: string): string {
+  let hash = 0;
+  for (let i = 0; i < symbol.length; i++) hash = (hash * 31 + symbol.charCodeAt(i)) | 0;
+  const unit = new Decimal(Math.abs(hash % 1001)).div(1000).minus("0.5").mul(2);
+  const delta = new Decimal(base).mul(unit).mul("0.002");
+  const next = new Decimal(base).add(delta);
+  return money(next.isNegative() ? "0" : next, 4);
+}
+
+router.get("/stock/:symbol", asyncHandler(async (req, res) => {
+  const symbol = String(req.params.symbol || "");
+  if (!/^[A-Za-z0-9]{1,20}$/.test(symbol)) throw new HttpError(400, "Invalid symbol format");
   const upper = symbol.toUpperCase();
-
-  // If no API key, return INR mock data for known NSE stocks
-  if (!ALPHA_VANTAGE_API_KEY) {
-    const mock = NSE_MOCK[upper];
-    if (mock) {
-      const variation = mockPriceVariation(upper, mock.price);
-      return res.json({
-        symbol: upper,
-        price: Math.max(0, mock.price + variation),
-        change24h: mock.change,
-        lastUpdated: new Date().toISOString(),
-        currency: "INR",
-      });
-    }
-    return res.status(404).json({ error: "Stock not found in local data. Configure ALPHA_VANTAGE_API_KEY for live prices." });
+  const apiKey = process.env.ALPHA_VANTAGE_API_KEY;
+  if (!apiKey || apiKey.startsWith("your")) {
+    const row = CATALOG[upper];
+    if (!row) throw new HttpError(404, "Stock not found. Configure ALPHA_VANTAGE_API_KEY for live prices.");
+    res.json({
+      symbol: upper,
+      price: process.env.INVESTMENT_MOCK_JITTER === "random" ? money(new Decimal(row.price).mul(new Decimal(crypto.randomInt(999, 1001)).div(1000)), 4) : jitter(upper, row.price),
+      change24h: row.change,
+      lastUpdated: new Date().toISOString(),
+      currency: "INR",
+      source: "catalog",
+    });
+    return;
   }
+  const response = await fetch(`https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(upper)}&apikey=${encodeURIComponent(apiKey)}`);
+  const data = await response.json() as { Note?: string; "Global Quote"?: Record<string, string> };
+  if (data.Note) throw new HttpError(429, "API rate limit reached. Please try again later.");
+  const quote = data["Global Quote"];
+  const price = quote?.["05. price"];
+  if (!price) throw new HttpError(404, "Stock not found");
+  const change = (quote?.["10. change percent"] || "0").replace("%", "");
+  res.json({
+    symbol: quote?.["01. symbol"] || upper,
+    price: money(price, 4),
+    change24h: money(change, 6),
+    lastUpdated: new Date().toISOString(),
+    currency: "USD",
+    source: "alphavantage",
+  });
+}));
 
-  try {
-    const response = await fetch(
-      `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${symbol}&apikey=${ALPHA_VANTAGE_API_KEY}`
-    );
-
-    const data = await response.json();
-
-    if (data["Global Quote"] && data["Global Quote"]["05. price"]) {
-      const quote = data["Global Quote"];
-      res.json({
-        symbol: quote["01. symbol"],
-        price: parseFloat(quote["05. price"]),
-        change24h: parseFloat(quote["10. change percent"].replace("%", "")),
-        lastUpdated: new Date().toISOString(),
-      });
-    } else if (data["Note"]) {
-      res.status(429).json({ error: "API rate limit reached. Please try again later." });
-    } else {
-      res.status(404).json({ error: "Stock not found" });
-    }
-  } catch (error) {
-    console.error("Alpha Vantage error:", error);
-    res.status(500).json({ error: "Failed to fetch stock price" });
-  }
-});
-
+export const investmentRouter = router;
