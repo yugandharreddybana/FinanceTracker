@@ -364,8 +364,13 @@ public class TransactionService {
         if (accountRef == null || accountRef.isBlank() || userId == null) {
             return java.util.Optional.empty();
         }
+        // Prefer id ownership first — demo/seed ids are not always UUID-shaped.
+        java.util.Optional<BankAccount> byId = bankRepo.findByIdAndUserId(accountRef, userId);
+        if (byId.isPresent()) {
+            return byId;
+        }
         if (looksLikeBankUuid(accountRef)) {
-            return bankRepo.findByIdAndUserId(accountRef, userId);
+            return java.util.Optional.empty();
         }
         java.util.Optional<BankAccount> byName = bankRepo.findByNameIgnoreCaseAndUserId(accountRef, userId);
         if (byName.isPresent()) {
