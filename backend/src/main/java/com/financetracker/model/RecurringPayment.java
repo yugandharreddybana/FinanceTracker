@@ -2,7 +2,11 @@ package com.financetracker.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.financetracker.config.MoneyJacksonConfig;
 import jakarta.persistence.*;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -30,7 +34,10 @@ public class RecurringPayment {
 
     @NotNull(message = "Amount is required")
     @DecimalMin(value = "0.01", message = "Amount must be greater than zero")
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal amount;
 
     @Column(name = "day_of_month")
@@ -51,6 +58,7 @@ public class RecurringPayment {
     private String description;
     private String paymentMethod;
 
+    @Valid
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private List<PaymentHistory> history;
@@ -69,6 +77,9 @@ public class RecurringPayment {
     public static class PaymentHistory {
         private String date;
         // ISSUE #3 FIX: Double → BigDecimal — prevents IEEE 754 drift in payment history
+        @Digits(integer = 14, fraction = 4)
+        @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+        @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
         private BigDecimal amount;
         private String status;
     }
