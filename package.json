@@ -28,7 +28,8 @@
     "test:all": "npm test && npm run test:backend",
     "test:e2e": "npx playwright test",
     "test:e2e:smoke": "npx playwright test e2e/landing-page.spec.ts e2e/login.spec.ts e2e/signup.spec.ts e2e/auth.spec.ts e2e/forgot-password.spec.ts --project=chromium",
-    "test:e2e:comprehensive": "npx playwright test e2e/comprehensive --project=chromium"
+    "test:e2e:comprehensive": "npx playwright test e2e/comprehensive --project=chromium",
+    "docs:pdf": "tsx scripts/build-plan-pdf.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",
