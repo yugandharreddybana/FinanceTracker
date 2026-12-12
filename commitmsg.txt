@@ -1,1 +1,0 @@
-Add local JSON-file auth so login works without Java backend; fix demo password

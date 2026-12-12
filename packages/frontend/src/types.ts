@@ -41,7 +41,6 @@ export interface BankAccount {
   color: string;
   lastSynced: string;
   currency?: string;
-  // Credit Card specific
   creditLimit?: number;
   dueDate?: string;
   apr?: number;

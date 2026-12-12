@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { formatMoney } from './money';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -10,32 +11,21 @@ export function sanitizeFinanceText(input: unknown): string {
   return input.replace(/[<>]/g, '').trim().slice(0, 500);
 }
 
-export function formatCurrency(amount: number, currency: string = 'INR'): string {
-  const activeCurrency = currency || 'INR';
-  const locale = activeCurrency === 'INR' ? 'en-IN' : undefined;
-  try {
-    return new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: activeCurrency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `${amount.toFixed(0)} ${activeCurrency}`;
-  }
+export function formatCurrency(amount: number | string, currency: string = 'INR'): string {
+  return formatMoney(String(amount), currency);
 }
 
-export function formatAxisMoney(amount: number, currency: string): string {
+export function formatAxisMoney(amount: number | string, currency: string): string {
   const c = currency || 'INR';
-  const abs = Math.abs(amount);
+  const abs = Math.abs(Number(amount) || 0);
   if (c === 'EUR') {
-    if (abs >= 1_000_000) return `€${(amount / 1_000_000).toFixed(1)}M`;
-    if (abs >= 1000) return `€${(amount / 1000).toFixed(1)}k`;
-    return `€${Math.round(amount)}`;
+    if (abs >= 1_000_000) return `€${(Number(amount) / 1_000_000).toFixed(1)}M`;
+    if (abs >= 1000) return `€${(Number(amount) / 1000).toFixed(1)}k`;
+    return `€${Math.round(Number(amount))}`;
   }
-  if (abs >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;
-  if (abs >= 1000) return `₹${(amount / 1000).toFixed(1)}k`;
-  return `₹${Math.round(amount)}`;
+  if (abs >= 100000) return `₹${(Number(amount) / 100000).toFixed(1)}L`;
+  if (abs >= 1000) return `₹${(Number(amount) / 1000).toFixed(1)}k`;
+  return `₹${Math.round(Number(amount))}`;
 }
 
 export function formatDate(date: string | Date): string {
