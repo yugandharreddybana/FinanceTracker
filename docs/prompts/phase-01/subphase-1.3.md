@@ -1,220 +1,180 @@
-# Sub-Phase 1.3 — Sessions, CSRF, vault, and the shared database
+# Sub-Phase 1.3 — Browser calls Spring: CORS, cookies, CSRF, Supabase
 
-**Depends on:** Sub-Phases 1.1 and 1.2 signed off.
+**Depends on:** Sub-Phases 1.1 and 1.2 signed off. `server/` still exists and may still be what production runs until this sub-phase's frontend switch is verified.
 **Flyway:** `V17__sessions_vault_and_counters.sql`
-**Does not start:** HITL UI, chatbot, broker connections.
+**Does not start:** Moving NVIDIA or Stripe (that is 1.4). Deleting `server/` (that is 1.5). HITL UI (that is 1.6).
 
 ## 1. Objective & Exact Scope Boundaries (IN scope vs OUT of scope)
 
 ### In scope
 
-- Persist refresh sessions in `finance_app.refresh_sessions` as SHA-256 hashes. Redis may mirror them. Redis is not required to log in.
-- Double-submit CSRF on Express for cookie-authenticated mutating requests.
-- AES-256-GCM `secret_vault` API for the four purposes in the blueprint. No caller stores a broker token yet. The API and tests exist.
-- Wire `DATABASE_URL` with the `pg` driver already in `server/package.json` to that same database. Remove the false JSON-store warning in `server/index.ts`.
-- Add `zod` on Express for the auth bodies this sub-phase touches and for the vault routes.
-- Add `server/lib/ssrf.ts` and tests. Do not fetch new hosts.
-- Stop returning `passwordHash` from the session lookup path. Password check stays inside Spring login.
+- Spring accepts the browser origin on port 5174 and the production Vercel origin. `allowCredentials` is true. No wildcard.
+- Spring sets `auth_token` and `refresh_token` as HttpOnly cookies. Production: `SameSite=None; Secure`. Localhost: `SameSite=Lax`.
+- Double-submit CSRF in a Spring filter. Cookie `csrf_token` is not HttpOnly. Header `X-CSRF-Token`.
+- Refresh sessions stored as SHA-256 hashes in `finance_app.refresh_sessions`. No Redis.
+- AES-256-GCM `secret_vault` API.
+- Split Supabase URLs: `DB_URL` transaction pooler for Hikari, `DB_DIRECT_URL` direct 5432 for Flyway. Drop `connection-init-sql` `SET search_path` once `currentSchema=finance_app` is on `DB_URL`.
+- Frontend auth and finance calls use `VITE_API_URL` (Spring). `credentials: 'include'`. Send the CSRF header on mutations.
+- `SsrfGuard` Java class and unit tests. No new outbound fetch except the ones already inside Spring.
+- Stop returning `passwordHash` from any browser-facing DTO. Password check stays in `UserService`.
 
 ### Out of scope
 
-- Enabling Spring CSRF (`SecurityConfig.java` stays `csrf` disabled). The browser does not call Spring.
-- Rewriting every finance POST body to Zod. New routes and the auth routes listed below are in scope. Existing transaction proxies stay as they are.
-- Removing `NSE_MOCK` (Phase 5).
-- A settings UI for the vault beyond a hidden API. No button that claims a broker is connected.
+- Deleting `server/`. Leave it until 1.5 so you can diff behavior. Do not add routes to it.
+- NVIDIA, Stripe, Alpha Vantage, SendGrid, MCP. Those callers still hit Express until 1.4. Auth and `/api/finance` CRUD must hit Spring in this sub-phase.
+- Enabling session-based Spring CSRF (`JSESSIONID`). The filter is stateless.
+- A Vite `server.proxy`. The browser must show the cross-origin call.
 
 ## 2. Existing Files to Inspect/Modify & New Files to Create (exact verified file paths)
 
 ### Inspect
 
-- `server/lib/auth.ts` (`createRefreshToken`, `verifyAndRotateRefreshToken`, `devRefreshTokens`, `cookieOptions`)
-- `server/middleware/auth.ts`
-- `server/routes/auth.ts`
-- `server/index.ts` (CORS, `DATABASE_URL` warning, listen `0.0.0.0`)
-- `server/lib/redis.ts`
+- `backend/src/main/java/com/financetracker/config/SecurityConfig.java` (CSRF disabled, CORS defaults to `http://localhost:4000`)
+- `backend/src/main/java/com/financetracker/config/JwtAuthenticationFilter.java`
 - `backend/src/main/java/com/financetracker/controller/AuthController.java`
 - `backend/src/main/java/com/financetracker/service/UserService.java`
-- `backend/src/main/java/com/financetracker/config/SecurityConfig.java`
-- `.env.example` (`KEY_ENCRYPTION_SECRET`, `DATABASE_URL`, `DB_URL`)
-- `packages/frontend/src/services/api.ts` (where headers are attached)
+- `backend/src/main/resources/application.properties` (single `DB_URL`, `connection-init-sql`)
+- `backend/src/main/resources/application-dev.properties` (H2, Flyway off; do not make production use this)
+- `server/lib/auth.ts` (cookie ages and refresh rules to preserve)
+- `server/routes/auth.ts` (which routes the SPA actually calls)
+- `packages/frontend/src/services/api.ts` (`VITE_MIDDLEWARE_URL`, `credentials`)
+- `packages/frontend/vite.config.ts` (port 5174, no proxy)
+- `packages/frontend/.env.example` and root `.env.example`
+- `.env.example` keys `JAVA_ALLOWED_ORIGINS` and `DB_URL`
 
 ### Modify
 
-- `server/lib/auth.ts` so refresh tokens use PostgreSQL first.
-- `server/middleware/auth.ts` to enforce CSRF after the user is known.
-- `server/index.ts` boot check: in production, `DATABASE_URL` must connect and `select 1` from `finance_app.app_users` must succeed. Delete the JSON fallback sentence.
-- `server/routes/auth.ts` request bodies validated by Zod.
-- `packages/frontend/src/services/api.ts` and the auth client (search `credentials: 'include'` and login fetch in `packages/frontend/src`) to send `X-CSRF-Token` from the `csrf_token` cookie on mutating requests.
-- `backend` auth find-user DTO: split a public session DTO from the password record.
+- `SecurityConfig.java`, `JwtAuthenticationFilter.java`, `AuthController.java`, `UserService.java`
+- `application.properties`
+- `packages/frontend/src/services/api.ts` for `/api/auth` and `/api/finance` only
+- `.env.example`, `packages/frontend/.env.example`
 
 ### Create
 
 - `backend/src/main/resources/db/migration/V17__sessions_vault_and_counters.sql`
-- `server/lib/pg.ts` (single `Pool`, `search_path` `finance_app`)
-- `server/lib/csrf.ts`
-- `server/lib/ssrf.ts`
-- `server/lib/vault.ts` (calls Spring; does not encrypt in two places)
-- `backend/src/main/java/com/financetracker/security/SecretVault.java`
+- `backend/src/main/java/com/financetracker/security/CsrfCookieFilter.java`
+- `backend/src/main/java/com/financetracker/security/RefreshSessionService.java`
 - `backend/src/main/java/com/financetracker/security/VaultService.java`
+- `backend/src/main/java/com/financetracker/security/SecretVault.java`
 - `backend/src/main/java/com/financetracker/controller/VaultController.java`
-- `server/routes/vault.ts` mounted at `/api/vault` from `server/index.ts` (not a finance proxy, because the body must be validated before it is stored; the handler still forwards to Spring with the user JWT)
+- `backend/src/main/java/com/financetracker/security/SsrfGuard.java`
 - `packages/frontend/src/lib/csrf.ts`
-- `server/test/csrf.test.ts` using `node:test` and `tsx`
-- `server/test/ssrf.test.ts`
 - `backend/src/test/java/com/financetracker/security/SecretVaultTest.java`
-
-### Dependency
-
-Add `zod` to `server/package.json` only. Reason: the server has no runtime schema library. Do not add Zod to the frontend in this sub-phase.
+- `backend/src/test/java/com/financetracker/security/CsrfCookieFilterTest.java`
+- `backend/src/test/java/com/financetracker/security/SsrfGuardTest.java`
 
 ## 3. Database Schema & Reversible Migration Spec (exact SQL DDL, constraints, indexes, zero-loss migration checks)
 
-File `V17__sessions_vault_and_counters.sql` matches `docs/MASTER_BUILD_PLAN.md` section 3.3 exactly (`refresh_sessions`, `secret_vault`, `rate_limit_counters`, `job_locks`, `cache_entries`).
+`V17__sessions_vault_and_counters.sql` is the DDL in `docs/MASTER_BUILD_PLAN.md` section 3.3: `refresh_sessions`, `secret_vault`, `rate_limit_counters`, `job_locks`, `cache_entries`.
 
-`VaultService` is the only writer of `secret_vault`. Express `pg.Pool` is the writer of `refresh_sessions` and, for the finance rate limiter replacement, `rate_limit_counters`.
+`token_hash` is `char(64)` and is the only token column. Raw tokens are not stored.
 
-Rate limiter: replace the in-memory `express-rate-limit` store on `financeRouter` with a small store that `INSERT ... ON CONFLICT` increments `hits` when `window_start` is inside the window, otherwise resets. Key is `finance:<ip>`. If `DATABASE_URL` is missing in development, keep the current memory store and log `console.error` once. In production, missing `DATABASE_URL` already aborts boot.
+Flyway runs on `spring.flyway.url=${DB_DIRECT_URL}`. Hikari stays on `spring.datasource.url=${DB_URL}`. If `DB_DIRECT_URL` is unset in production, boot fails. The H2 dev profile keeps Flyway disabled so local `mvn spring-boot:run` on that profile does not require Supabase. Document both URLs in `.env.example`.
 
-`job_locks` and `cache_entries` are created and unused. That is intentional schema reservation. Do not add a dummy cron. Do not add a dummy cache call on the request path.
+Rollback: drop the five tables only when `secret_vault` is empty. Dropping `refresh_sessions` logs every user out. Do not put the drop in the Flyway folder.
 
-Rollback: `DROP TABLE` the five tables only if `secret_vault` is empty and you accept logging every user out (`refresh_sessions` drop). Document that in the PR. Do not ship the drop as a Flyway version.
+`job_locks` and `cache_entries` have no writer yet. Do not insert dummy rows.
 
 ## 4. Deterministic Business Logic & `Decimal` Math Formulas (exact formulas, rounding rules, mapped Section 8 edge cases)
 
-No money formulas.
+No money formulas. No Section 8 edge is implemented here.
 
-**Refresh hash.** `token_hash = hex(sha256(rawToken))` with raw token 32 random bytes hex (64 chars), the same length `createRefreshToken` already uses. Lookup uses the hash. Compare with `crypto.timingSafeEqual` on the hash bytes, not on a SQL string built by concatenation. Use a parameterized query.
+**Refresh hash.** `token_hash = hex(sha256(raw))`. Raw token is 32 random bytes, hex encoded. Compare with constant-time equality on the hash bytes after a parameterized lookup.
 
-**Rotation.** On refresh: insert the new hash, delete the old hash, in one transaction. If the old hash is already gone, return null (reuse detection: also delete all hashes for that `user_id` and force login). Inactivity: if `now - last_activity_at > 3600 seconds`, delete and return null (same rule as the current Redis path). Expiry: `expires_at = created_at + 7 days`.
+**Rotation.** Insert the new hash and delete the old hash in one transaction. If the old hash is already gone, delete every hash for that user and force login (reuse). If `now - last_activity_at > 3600 seconds`, delete and force login. `expires_at = created_at + 7 days`. Access cookie max age is 15 minutes, matching `server/lib/auth.ts`.
 
-**Password-changed invalidation.** Keep the existing `passwordChangedAt` check in `verifyAndRotateRefreshToken`.
+**Password change.** If `password_changed_at` is after the session `created_at`, revoke. The column already exists (`V5__add_password_changed_at.sql`).
 
-**CSRF.** On login, register, and demo-login success, set cookie `csrf_token` (not httpOnly, `sameSite=lax`, `secure` in production, `path=/`, 7 day max age) to 32 random bytes hex. Also return `csrfToken` in the JSON so a pure Bearer client can ignore it.
+**Vault.** AES-256-GCM, 12 byte nonce, 128 bit tag appended to the ciphertext, AAD `userId|purpose|keyVersion`. Key is hex `KEY_ENCRYPTION_SECRET` (64 hex chars). Production boot fails if it is missing or short. Development without the key: vault routes return 503 `{ "error": "Vault is not configured" }` and do not store plaintext.
 
-Mutating methods: POST, PUT, PATCH, DELETE.
-
-Enforce when the request carries `auth_token` or `refresh_token` cookie. Compare header `X-CSRF-Token` to the cookie with `timingSafeEqual`. Mismatch: 403 `{ "error": "CSRF token missing or invalid" }`.
-
-Skip CSRF when there is no auth cookie and the caller used `Authorization: Bearer`. Skip CSRF for `POST /api/billing/webhook` (Stripe signature is the authenticator). Skip CSRF for `GET`, `HEAD`, `OPTIONS`.
-
-**Vault.** `AES/GCM/NoPadding`, 12 byte nonce from `SecureRandom`, 128 bit tag appended to ciphertext, AAD UTF-8 `userId|purpose|keyVersion`. Key: hex-decode `KEY_ENCRYPTION_SECRET`. Boot fails in production if it is not 64 hex chars. Development without the key: vault routes return 503 `{ "error": "Vault is not configured" }`. They do not store plaintext.
-
-**SSRF allowlist.** `assertAllowedUrl(url)` parses with `new URL`. Reject non-https, reject username/password in the URL, reject hosts that are IP literals, reject hosts not in the allowlist. Default allowlist: `integrate.api.nvidia.com`. Extra hosts only from `SSRF_ALLOWLIST` comma-separated hostnames. No DNS resolution in 1.3 (that is a ceiling: a CNAME to a private host is not checked). Comment `ponytail:` in `ssrf.ts` naming that ceiling and the upgrade (resolve and reject private ranges before Phase 2 fetchers). Unit tests cover the parser rules. No live socket.
-
-**Find-user.** `GET /api/auth/find-user` response used by `findUserByEmail` drops `passwordHash` and `salt`. Add `POST /api/auth/check-password` that accepts email, password, and the system JWT, and returns `{ "ok": true }` or 401. Login in `server/routes/auth.ts` calls `check-password` instead of comparing the hash in Node. If the hash compare currently happens in Spring `AuthController` already, keep that and only remove the hash from the find-user JSON. Read `AuthController.java` and `UserService.java` and keep a single compare implementation. Do not compare in both places.
+**SSRF.** `SsrfGuard.allow(url)` accepts only `https`, rejects userinfo, rejects IP literals, and allows `integrate.api.nvidia.com` plus hosts in `SSRF_ALLOWLIST`. It does not resolve DNS in this sub-phase. Comment `ponytail:` naming that ceiling and the upgrade (resolve and reject private ranges before Phase 2 fetchers). No socket in the unit test.
 
 ## 5. API Contracts & Runtime Validation (exact routes, HTTP methods, auth/CSRF/SSRF rules, Zod schemas, error codes)
 
-| Method | Path | Auth | Body | Success | Errors |
-|---|---|---|---|---|---|
-| POST | `/api/vault/secrets` | user JWT | `{ "purpose": "BROKER_TOKEN" \| "MARKET_DATA_KEY" \| "POLICY_ID" \| "STATEMENT_PASSWORD", "plaintext": string }` max 4000 chars | `{ "id": string }` | 400 validation, 401, 403 CSRF, 503 vault down |
-| GET | `/api/vault/secrets` | user JWT | | `{ "secrets": [{ "id", "purpose", "createdAt" }] }` no ciphertext | 401 |
-| DELETE | `/api/vault/secrets/{id}` | owner | | 204 | 404 `{ "error": "Secret not found" }` |
+Browser base: `VITE_API_URL` (example `http://localhost:8081`). Paths stay the ones Spring already serves. Bean Validation is the runtime schema. There is no Zod package because there is no Node API after Phase 1.5.
 
-Zod:
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| POST | `/api/auth/login`, `/register`, `/demo-login` | Sets cookies. JSON `{ "user": {...} }` without `passwordHash`. Also sets `csrf_token` | 400 validation, 401 |
+| POST | `/api/auth/logout` | Clears cookies | 204 |
+| GET | `/api/auth/me` | `{ "user": ... }` | 401 |
+| POST | `/api/vault/secrets` | `{ "id" }` | 400, 401, 403 CSRF, 503 |
+| GET | `/api/vault/secrets` | Metadata only | 401 |
+| DELETE | `/api/vault/secrets/{id}` | 204 | 404 `{ "error": "Secret not found" }` |
+| * | `/api/finance/**` existing controllers | Unchanged bodies, money strings from 1.1 | 401, 403 CSRF on mutations |
 
-```ts
-export const vaultPutSchema = z.object({
-  purpose: z.enum(['BROKER_TOKEN', 'MARKET_DATA_KEY', 'POLICY_ID', 'STATEMENT_PASSWORD']),
-  plaintext: z.string().min(1).max(4000),
-}).strict();
-```
+`demo-login` is new on `AuthController`. It checks `DEMO_PASSWORD` against the demo user. If that user does not exist yet, return 503 `{ "error": "Demo user is not seeded" }`. Seeding moves in Sub-Phase 1.4. Do not create a second user store.
 
-Auth Zod (strict objects, unknown keys fail 400 `{ "error": "Invalid request" }`):
+Auth DTOs use `@JsonIgnoreProperties(ignoreUnknown = false)`. Extra keys return 400 `{ "error": "Invalid request" }`. Password length is 8 to 200.
 
-- login: `{ email: string email, password: string min 8 max 200 }`
-- register: email, password, name min 1 max 120
-- forgot-password: `{ email }`
-- reset-password: `{ token: string min 10 max 200, password }`
-- change-password: `{ oldPassword, newPassword }`
+CSRF: enforced when an auth cookie is present, on POST, PUT, PATCH, DELETE. Missing or mismatched token: 403 `{ "error": "CSRF token missing or invalid" }`. A request with `Authorization: Bearer` and no auth cookie skips CSRF.
 
-Do not log the Zod error input.
-
-CSRF failures are 403. Validation failures are 400. Vault decrypt failure is 500 `{ "error": "Vault decrypt failed" }` and `console.error` with the id only.
-
-Rate limit rows use the existing finance limiter thresholds in `server/routes/finance.ts` (production 200 per 15 minutes). Status 429 body stays `{ "error": "Too many requests, please try again later" }`.
-
-`ID_PATTERN` applies to vault ids. Generate `sec_` + 22 url-safe chars.
+CORS allowed origins: `http://localhost:5174` and every origin in `FRONTEND_URL`. Headers include `X-CSRF-Token`, `Authorization`, `Content-Type`, `X-Idempotency-Key`. `Allow-Credentials: true`.
 
 ## 6. HITL Checkpoints & AI Integration Contracts (risk tier, diff payload, approval handler, citations if applicable)
 
-No HITL. Vault writes are user-initiated API calls, not model proposals. Phase 6 and Phase 7 will wrap broker tokens and policy ids in checkpoint `DOCUMENT_INGESTION` or `TRADE_EXECUTION` before they call this API from a chatbot. The API itself stays available to the logged-in user.
+No HITL row. No NVIDIA call. Vault writes are the logged-in user's own API calls.
 
-SSRF helper is the contract Phase 9 fetchers must call. A fetcher that uses raw `fetch` on a model-supplied URL is a defect.
-
-No citations.
+`SsrfGuard` is what Sub-Phase 1.4 `WebClient` calls must use before opening a URL. The NVIDIA host is still passed through the guard.
 
 ## 7. Frontend UI & UX Spec (exact routes/components, Dark & Light theme rules, single loader state, empty/error states, no em dashes)
 
-No new page. Login, signup, demo login, logout, and password screens keep their layout and both themes.
+No new page. Login, signup, demo, logout, and the finance pages keep their layout and both themes.
 
-- After login, the CSRF cookie is set by the server. The client reads `csrf_token` and sends `X-CSRF-Token` on later mutations. If the cookie is missing, the mutation shows the existing toast or inline error with the server `error` string.
-- Do not put the CSRF token in `localStorage`.
-- Do not render vault plaintext anywhere.
-- Do not add a "connect broker" button.
-- Loading: the buttons that already disable while the auth request is in flight stay the only loader.
-- Empty and error: unchanged copy, no em dash.
-
-`api.ts` helper `financeHeaders()` adds the CSRF header for POST, PUT, PATCH, DELETE when `document.cookie` contains `csrf_token`. GET stays without it.
+- `getApiBase()` in `packages/frontend/src/services/api.ts` reads `VITE_API_URL`. Production requires `https`. Dev default `http://localhost:8081`.
+- Finance and auth fetches use that base, `credentials: 'include'`, and on mutations `X-CSRF-Token` from the `csrf_token` cookie via `packages/frontend/src/lib/csrf.ts`. Do not store the token in `localStorage`.
+- `ForgotPasswordPage.tsx` and `ResetPasswordPage.tsx` use the same auth base.
+- AI, billing, investment, and subscription URLs stay on `VITE_MIDDLEWARE_URL` until Sub-Phase 1.4. Keep that helper named `getMiddlewareBase()` so 1.4 can delete it. Do not point those paths at Spring yet.
+- One loader: the buttons that already disable during submit.
+- Errors show the server `error` string. No em dash.
+- Do not render vault plaintext.
 
 ## 8. Mandatory Test Plan (unit/property tests, real-PG integration tests, HTTP fixture files for external APIs, Playwright E2E journeys)
 
 ### Unit
 
-`SecretVaultTest` (JUnit, no database): encrypt and decrypt a string, AAD mismatch throws, wrong key throws, nonce is 12 bytes, ciphertext differs for two encrypts of the same text.
+`SecretVaultTest`: roundtrip, AAD mismatch throws, wrong key throws, two encrypts of the same text differ.
 
-`ssrf.test.ts`:
+`CsrfCookieFilterTest` with `MockMvc`: cookie present, header missing, POST returns 403. Matching header is not 403.
 
-- `https://integrate.api.nvidia.com/v1/models` allowed.
-- `http://integrate.api.nvidia.com/v1` rejected.
-- `https://user:pass@integrate.api.nvidia.com/` rejected.
-- `https://127.0.0.1/` rejected.
-- `https://evil.example/nvidia` rejected.
-- `https://integrate.api.nvidia.com.evil.com/` rejected.
-
-`csrf.test.ts`: feed the pure compare function equal tokens, different lengths, and a missing header. Different lengths must not throw out of `timingSafeEqual`; return false.
+`SsrfGuardTest`: allow `https://integrate.api.nvidia.com/v1/models`. Reject `http://`, userinfo, `127.0.0.1`, and `integrate.api.nvidia.com.evil.com`.
 
 ### Property
 
-50 random plaintexts length 1–200. Decrypt(encrypt(x)) equals x. Flipping one ciphertext byte fails decrypt.
+50 random plaintexts. Decrypt(encrypt(x)) equals x. One flipped ciphertext byte fails.
 
 ### PostgreSQL
 
-When `FT_PG_TEST=true`, insert a refresh hash and rotate it: old hash gone, new hash present, reuse of the old raw token deletes the user's remaining rows. Skipped otherwise. Phase 1.5 enables it.
+When `FT_PG_TEST=true` (turned on in Sub-Phase 1.7), rotate a refresh hash and assert the old hash is gone. Skipped otherwise.
 
 ### HTTP fixtures
 
-None. Do not call NVIDIA. The SSRF test does not open a socket.
+None. No NVIDIA call.
 
 ### Playwright
 
-`e2e/login.spec.ts` and `e2e/signup.spec.ts`. Login must still reach the dashboard. A mutation after login (open transactions if the suite already does, or the existing demo path) must not 403. If it 403s, the client is not sending the header: fix the client.
+`e2e/login.spec.ts` with Vite on 5174 and Spring on 8081. Login reaches the dashboard. A finance mutation is not rejected with 403.
 
-Add `e2e/csrf-cookie.spec.ts` only if you can do it without a secret in the repo: log in through the UI, then `page.evaluate` a `fetch` POST to `/api/vault/secrets` without the header and expect 403. With the header copied from the cookie, a 503 is acceptable when the vault key is unset in the e2e environment. 401 is not, because the user just logged in.
+If Spring is not running, say so. Do not point this test at Express and claim the sub-phase passed. Do not add a stub API.
 
 ## 9. Verification Commands & 100% Sign-Off Checklist
 
 ```bash
-cd server && npx tsc --noEmit
-cd server && npx tsx --test test/csrf.test.ts test/ssrf.test.ts
-cd backend && mvn -B test -Dtest=SecretVaultTest,JournalBalanceTest,MoneyStringsTest
+cd backend && mvn -B test -Dtest=SecretVaultTest,CsrfCookieFilterTest,SsrfGuardTest,JournalBalanceTest,MoneyStringsTest
 npm run lint -w packages/frontend
 ```
 
 Checklist:
 
-- [ ] Production boot refuses a missing or non-connecting `DATABASE_URL`.
-- [ ] Log line about a JSON user store is gone.
-- [ ] Refresh works with Redis stopped (manual or test).
-- [ ] Raw refresh token is not in the table.
-- [ ] `passwordHash` is not in `findUserByEmail`'s JSON.
-- [ ] Cookie mutation without CSRF returns 403.
-- [ ] Bearer-only mutation without a cookie is not blocked by CSRF.
-- [ ] Stripe webhook route does not require CSRF.
-- [ ] Spring CSRF is still disabled.
-- [ ] Vault stores no plaintext column.
-- [ ] `zod` is the only new runtime dependency.
-- [ ] `NSE_MOCK` is untouched (still present, still a known issue for Phase 5).
-- [ ] No HITL table yet.
+- [ ] Browser origin 5174 is allowed. A wildcard origin is not.
+- [ ] No Vite proxy was added.
+- [ ] Production session cookies are `HttpOnly`, `Secure`, `SameSite=None`.
+- [ ] CSRF cookie is not HttpOnly. A mismatch returns 403.
+- [ ] `passwordHash` is absent from login and `/me` JSON.
+- [ ] `spring.flyway.url` is `DB_DIRECT_URL`.
+- [ ] Runtime URL documents port 6543, `prepareThreshold=0`, and `currentSchema=finance_app`.
+- [ ] `SET search_path` init SQL is gone from the pooler path.
+- [ ] `server/` was not deleted and gained no new routes.
+- [ ] AI and billing frontend calls still use the middleware base, on purpose, until 1.4.
 
 Stop. Wait for approval before Sub-Phase 1.4.

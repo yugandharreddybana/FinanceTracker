@@ -47,14 +47,14 @@
 - `packages/frontend/src/services/api.ts`
 - `packages/frontend/src/context/FinanceContext.tsx`
 - `packages/frontend/src/store/financeSlice.ts`
-- `server/package.json` and `packages/frontend/package.json`
+- `packages/frontend/package.json`
 
 ### Modify
 
 - Each model file listed above: precision and scale only, plus a shared money serializer registration.
 - `packages/frontend/src/types.ts` money fields listed in section 4.
 - Every frontend file that then fails `tsc` because a money field is no longer `number`. Do not insert `as number` or `any`.
-- `server/package.json` and `packages/frontend/package.json`: add `decimal.js`. Reason: nothing installed can do base-10 money math. Java already has `BigDecimal`, so the backend does not get `decimal.js`.
+- `packages/frontend/package.json`: add `decimal.js`. Reason: nothing installed can do base-10 money math in the browser. Java already has `BigDecimal`. Do not add `decimal.js` to `server/`. That directory is deleted in Sub-Phase 1.5.
 
 ### Create
 
@@ -63,7 +63,7 @@
 - `backend/src/main/java/com/financetracker/money/MoneyStrings.java`
 - `packages/frontend/src/lib/money.ts`
 - `backend/src/test/java/com/financetracker/precision/MoneyStringsTest.java`
-- `packages/frontend/src/lib/money.test.ts` run by `node --test` after `tsx`, or a `node:test` file at `packages/frontend/src/lib/money.node-test.ts` that imports the compiled helpers. Do not add Vitest in this sub-phase. Phase 1.5 owns the runner consolidation. A `node:test` file that imports `decimal.js` directly and duplicates the one-line helpers is not acceptable. Export pure functions from `money.ts` and run them with `tsx --test`.
+- `packages/frontend/src/lib/money.node-test.ts`. Export pure functions from `money.ts` and run them with `tsx --test`. Do not add Vitest in this sub-phase. Sub-Phase 1.7 owns the PostgreSQL runner. Do not duplicate the helpers inside the test.
 
 ## 3. Database Schema & Reversible Migration Spec (exact SQL DDL, constraints, indexes, zero-loss migration checks)
 
@@ -322,7 +322,8 @@ Checklist:
 - [ ] JPA precision matches section 3.
 - [ ] API emits money as JSON strings.
 - [ ] `formatCurrency` no longer forces 0 fraction digits.
-- [ ] `decimal.js` is the only new runtime dependency, in the two package.json files named above.
+- [ ] `decimal.js` is the only new runtime dependency, and it is only in `packages/frontend/package.json`.
+- [ ] `server/` was not deleted in this sub-phase and was not given new money logic. Strings pass through the existing proxy until Sub-Phase 1.3.
 - [ ] `NVIDIA_MODEL` is still `meta/llama-3.3-70b-instruct`.
 - [ ] No journal table was created.
 - [ ] Frontend `tsc` is clean.

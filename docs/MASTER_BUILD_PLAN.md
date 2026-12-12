@@ -2,7 +2,7 @@
 
 **Product:** Unified Personal Finance Ecosystem (one-stop financial command center)
 **Repository:** FinanceTracker
-**Plan version:** Step 0, 2026-12-12, grounded in `docs/audit/EXISTING_APP_AUDIT.md`
+**Plan version:** Step 0, 2026-12-12, revised the same day to remove the Express middleware. Grounded in `docs/audit/EXISTING_APP_AUDIT.md` section 12.
 **Status:** HITL pause. Phase 1.1 is not started.
 
 This file is the architecture blueprint. Copy-paste execution prompts for Phase 1 live in `docs/prompts/phase-01/`. Prompts for Phases 2–11 are generated at the previous phase sign-off, against the files that exist then, and this PDF is rebuilt.
@@ -15,54 +15,57 @@ This file is the architecture blueprint. Copy-paste execution prompts for Phase 
 
 **AD-01. Shell stays Vite through Phase 9.** The audited frontend is React 19 + Vite 6 + React Router 7 + Tailwind 4 + Recharts, deployed from `packages/frontend`. Rewriting it to Next.js before the ledger is correct would fork every page. New UI ships in the existing SPA. A Next.js App Router move is allowed only after a Tier 2 HITL approval on checkpoint `BUILD_EXECUTION`, with route-parity Playwright tests. Until that approval, Next.js is not a dependency.
 
-**AD-02. One PostgreSQL.** Spring already owns schema `finance_app` through Flyway (`backend/src/main/resources/db/migration/`). Express `DATABASE_URL` must be that same database (libpq URL form of `DB_URL`). Redis is an optional accelerator. Refresh sessions, rate-limit buckets, job locks, and the TTL cache have PostgreSQL tables. Production boot must not depend on Redis.
+**AD-02. One datastore: Supabase PostgreSQL.** Schema `finance_app` is owned by Flyway under `backend/src/main/resources/db/migration/`. Runtime JDBC uses the Supabase transaction pooler (`DB_URL`, port 6543, `prepareThreshold=0`, `currentSchema=finance_app`). Flyway uses a direct connection (`DB_DIRECT_URL`, port 5432) because transaction-mode PgBouncer drops session state (`SET search_path`, advisory locks). Redis is not part of the target. Sessions, rate limits, job locks, and the TTL cache are tables.
 
-**AD-03. Java is the ledger. Express stays a proxy plus AI.** Money mutations, journals, HITL state changes, and vault writes run in Spring with `BigDecimal` (`RoundingMode.HALF_EVEN`). Express proxies them with `proxyToBackend()` in `server/routes/finance.ts`. Express may use `decimal.js` only to validate a decimal string before proxying. Express does not recompute balances.
+**AD-03. Two runtimes only.** React in `packages/frontend` calls Spring Boot in `backend/` over HTTPS. Spring Boot reads and writes Supabase. There is no Express process, no `proxyToBackend()`, and no `server/` directory after Sub-Phase 1.5. Money mutations, journals, HITL, vault, NVIDIA calls, Stripe, and quotes run in Java with `BigDecimal` and `RoundingMode.HALF_EVEN`. The React app uses `decimal.js` for display and input checks and never treats a money field as a `number`. JSON money is a string on the wire.
 
-**AD-04. LLMs do not do arithmetic.** Every figure shown in the UI or placed in a prompt comes from `finance_app.calculation_runs` or from a column written by Java. `POST /api/ai/forecast` and `POST /api/ai/tax-suggestions` stay as they are until Phases 8 and 9 replace their numeric output. Phase 1 does not change `NVIDIA_MODEL` in `server/routes/ai.ts` (`meta/llama-3.3-70b-instruct`). `CLAUDE.md` and that constant change together in Phase 9.
+**AD-04. LLMs do not do arithmetic.** Every figure shown in the UI or placed in a prompt comes from `finance_app.calculation_runs` or from a column written by Java. Forecast and tax numbers stay on the existing endpoints until Phases 8 and 9 replace the arithmetic. Phase 1.4 moves those endpoints from `server/routes/ai.ts` into `AiController` without changing the model string `meta/llama-3.3-70b-instruct`. Phase 9 changes that string and `CLAUDE.md` together.
 
 **AD-05. Zero-loss migrations.** Flyway versions after V14 only add columns, add tables, or widen numeric types. Drops wait until the replacement phase has signed off and a row-count check matches. Each migration raises if a checksum drifts.
 
-**AD-06. No new runtime mocks.** Tests use PostgreSQL and HTTP fixtures under `server/test/fixtures/` or `backend/src/test/resources/fixtures/`. `server/routes/investment.ts` `NSE_MOCK` is a known production violation removed in Phase 5, not a pattern to copy.
+**AD-06. No new runtime mocks.** Tests use PostgreSQL and HTTP fixtures under `backend/src/test/resources/fixtures/`. The `NSE_MOCK` map is ported with the quote controller so the investments page keeps working, then removed from the production profile in Phase 5. Do not add another catalog like it.
 
 **AD-07. Dependencies allowed only where the tree cannot do the job.**
 
 | Package | Where | Why |
 |---|---|---|
-| `decimal.js` | `server/` in Phase 1.1, `packages/frontend/` in Phase 1.1 | No fixed-precision decimal library is installed. `number` is forbidden for money |
-| `zod` | `server/` in Phase 1.3 | No runtime schema library is installed |
-| `lightweight-charts` | `packages/frontend/` in Phase 6 | Recharts cannot draw candlesticks. Not added before Phase 6 |
-| Testcontainers PostgreSQL | `backend/` test scope in Phase 1.5 | H2 does not implement deferred constraint triggers or `NUMERIC` the way PostgreSQL does |
+| `decimal.js` | `packages/frontend/` in Phase 1.1 | No fixed-precision decimal library is installed. Backend math is `BigDecimal`, which is already in the JDK. |
+| `com.stripe:stripe-java` | `backend/pom.xml` in Phase 1.4 | Stripe is Node-only today. The webhook has to move with the middleware deletion. |
+| `spring-boot-starter-webflux` | `backend/pom.xml` in Phase 1.4, client only | `WebClient` calls NVIDIA and Alpha Vantage. The HTTP server stays Spring MVC. `SseEmitter` is already in `spring-boot-starter-web`. |
+| `lightweight-charts` | `packages/frontend/` in Phase 6 | Recharts cannot draw candlesticks. Not added before Phase 6. |
+| Testcontainers PostgreSQL | `backend/` test scope in Phase 1.7 | H2 does not implement deferred constraint triggers or `NUMERIC` the way PostgreSQL does. |
+
+Request bodies are checked with Jakarta Bean Validation (`spring-boot-starter-validation` is already a dependency). There is no Node process left to host Zod.
 
 Python is not introduced.
 
 ### 1.2 Runtime after Phase 1
 
 ```
-Browser Vite SPA :5174
-  cookies auth_token, refresh_token, csrf_token
-  header Authorization: Bearer (optional)
-  header X-CSRF-Token on cookie mutations
+Browser Vite SPA :5174  (Vercel in production)
+  VITE_API_URL = Spring origin, https in production
+  credentials: include
+  cookies: auth_token, refresh_token (HttpOnly)
+           csrf_token (readable, copied to X-CSRF-Token)
+  Production cookies: SameSite=None; Secure
+  Localhost cookies: SameSite=Lax
         |
+        |  no Vite proxy, no Express
         v
-Express :4001  0.0.0.0:$PORT
-  auth, CSRF, Zod on new bodies, AI (unchanged model)
-  proxy /api/finance -> Java
-  pg.Pool on DATABASE_URL for refresh_sessions only
-        |
-        v
-Spring Boot :8081
+Spring Boot :8081  bind 0.0.0.0:$PORT
+  CORS: exact frontend origins, allowCredentials
   BigDecimal HALF_EVEN
-  Flyway schema finance_app
-  journal + hitl + vault + calculation_runs
+  WebClient -> NVIDIA NIM (key only on this process)
+  SseEmitter for /api/ai/chat-stream and /api/finance/mcp/sse
+  Flyway via DB_DIRECT_URL (direct 5432)
+  Hikari via DB_URL (transaction pooler 6543)
         |
         v
-PostgreSQL  (Supabase or local)
-  pgvector extension enabled
-  Redis optional
+Supabase PostgreSQL schema finance_app
+  pgvector enabled
 ```
 
-Frontend still does not call Spring. CORS on Spring stays middleware-only (`JAVA_ALLOWED_ORIGINS`).
+`JAVA_ALLOWED_ORIGINS` becomes the browser origins (`http://localhost:5174` and the Vercel URL), not `http://localhost:4000`.
 
 ### 1.3 Module map (where it lands)
 
@@ -92,9 +95,9 @@ Pipeline, in order, no step skipped:
 2. **Deterministic pass.** Java builds `VerifiedFinancialContext`: calculation ids, record ids, as-of timestamps, and the string `"missing"` for absent inputs. The model does not receive unrounded floats.
 3. **External research.** Only if the intent needs a fact not in the database. Fetcher uses the SSRF allowlist from Phase 1.3. Each hit stores URL, retrieved-at, and content hash.
 4. **Synthesis.** `DEEP_REASONER` may quote only ids and URLs from steps 2 and 3. Tools that write return a HITL proposal, not a committed row.
-5. **Validator.** A Java/TS checker scans the answer for numbers. Every number must equal a `calculation_runs.result_json` value or a cited external figure. On mismatch the user sees a refusal plus the missing id. The draft is stored, not shown as fact.
+5. **Validator.** A Java checker scans the answer for numbers. Every number must equal a `calculation_runs.result_json` value or a cited external figure. On mismatch the user sees a refusal plus the missing id. The draft is stored, not shown as fact.
 
-Stream: `POST /api/ai/chat/stream` as SSE (`text/event-stream`) with events `trace`, `token`, `card`, `hitl`, `error`, `done`. Phase 9 replaces the current `POST /api/ai/chat-stream` body. Phase 1 does not change it.
+Stream: `POST /api/ai/chat-stream` returns `text/event-stream` from an `SseEmitter`. Events: `trace`, `token`, `card`, `hitl`, `error`, `done`. Phase 1.4 preserves the current event behavior while moving the handler off Express. Phase 9 adds the structured events if the ported stream is still a raw token pipe. The NVIDIA key never reaches the browser.
 
 `GET /api/ai/preflight` (Phase 9) calls NVIDIA `GET /v1/models`, compares slugs in `ai_model_registry`, and returns per-role `ok | fallback | down`. The UI offers a one-click fallback that writes the registry through a Tier 1 HITL item.
 
@@ -104,7 +107,7 @@ Memory: `ai_episodic_memory` stores summaries and record ids. A fresh-data rule:
 
 ### 1.5 HITL governance flow
 
-Tables `hitl_action_queue` and `hitl_audit_log` (Phase 1.4). UI: `/app/approvals` and, from Phase 9, an inline card in the chat stream.
+Tables `hitl_action_queue` and `hitl_audit_log` (Phase 1.6). UI: `/app/approvals` calling Spring directly, and from Phase 9 an inline card in the chat stream.
 
 Risk tiers:
 
@@ -127,9 +130,9 @@ Checkpoint enum (stored value):
 | 7 | `PLAN_MUTATION` | 2 | Phase 8 goals and tax regime choice |
 | 8 | `BUILD_EXECUTION` | 2 | This program. Step 0 stops here |
 
-Decision API (Phase 1.4): `POST /api/finance/hitl/{id}/approve`, `/edit`, `/reject`. Edit sends the full replacement JSON. Server stores `diff_json` computed in Java (not by the model). `hitl_audit_log` is append-only via PostgreSQL rules, same pattern as `audit_logs`.
+Decision API (Phase 1.6): `POST /api/finance/hitl/{id}/approve`, `/edit`, `/reject` on Spring. The React page calls `VITE_API_URL` with the CSRF header. Edit sends the full replacement JSON. Spring stores `diff_json` computed in Java. `hitl_audit_log` is append-only via PostgreSQL rules, same pattern as `audit_logs`.
 
-Tier 2 approve handler re-checks ownership, re-validates Zod/Bean Validation, re-runs the deterministic calculator, and posts the journal. It does not trust numbers inside `proposal_json`.
+Tier 2 approve re-checks ownership with Bean Validation, re-runs the deterministic calculator, and posts the journal. It does not trust numbers inside `proposal_json`. Phase 1.6's approve handler records the decision and does not post. Later phases register the poster.
 
 ### 1.6 Existing app delta matrix
 
@@ -137,11 +140,13 @@ Tier 2 approve handler re-checks ownership, re-validates Zod/Bean Validation, re
 |---|---|---|---|
 | Money type | `NUMERIC(15,2)`, JS `number` | `NUMERIC(18,4)` money, `NUMERIC(18,6)` units/NAV/FX, JSON strings | 1.1 |
 | Ledger | Single `transactions.amount` | Balanced journal + transaction header projection | 1.2 |
-| Sessions | Redis or RAM refresh tokens | `refresh_sessions` hash, Redis optional | 1.3 |
-| CSRF | None | Double-submit cookie on Express | 1.3 |
-| Secret storage | `KEY_ENCRYPTION_SECRET` unused | `secret_vault` AES-256-GCM | 1.3 |
-| HITL | None | Queue, audit, `/app/approvals` | 1.4 |
-| Tests | `tsc`, H2 unit tests, Playwright UI | PostgreSQL 16 integration | 1.5 |
+| API hop | Browser to Express to Spring | Browser to Spring. `server/` deleted | 1.3, 1.4, 1.5 |
+| Sessions | Redis or RAM refresh tokens in Express | `refresh_sessions` hash in Supabase, set by Spring | 1.3 |
+| CSRF | None. Spring CSRF disabled | Double-submit cookie in Spring. `SameSite=None; Secure` in production | 1.3 |
+| Secret storage | `KEY_ENCRYPTION_SECRET` unused | `secret_vault` AES-256-GCM in Spring | 1.3 |
+| AI, Stripe, quotes | `server/routes/ai.ts`, `billing.ts`, `investment.ts` | `AiController` (`WebClient`, `SseEmitter`), `BillingController`, `QuoteController` | 1.4 |
+| HITL | None | Queue, audit, `/app/approvals` calling Spring | 1.6 |
+| Tests | `tsc`, H2 unit tests, Playwright UI | PostgreSQL 16 integration. No `server/test` | 1.7 |
 | Statement ingest | None | SHA-256 + opening/credits/debits/closing | 2.1 |
 | Payslips | Income source amount only | Gross-to-net lines | 2.2 |
 | Reimbursements | None | Split + counterparty | 2.3 |
@@ -422,7 +427,7 @@ CREATE TABLE finance_app.ai_model_registry (
 );
 ```
 
-Seed rows (not used by `server/routes/ai.ts` until Phase 9):
+Seed rows (not used by `AiController` until Phase 9, except that Phase 1.4 keeps calling `meta/llama-3.3-70b-instruct` directly):
 
 | role | slug | fallback_slug |
 |---|---|---|
@@ -542,7 +547,7 @@ Phase 1 tests that protect the kernel these edges sit on:
 | Quantity scale abort | 1.1 | same class, method `abortsWhenQuantityScaleExceedsSix` |
 | Journal balance trigger | 1.2 | `backend/src/test/java/com/financetracker/ledger/JournalBalanceTest.java` |
 | Transaction backfill equality | 1.2 | `backend/src/test/java/com/financetracker/ledger/TransactionBackfillTest.java` |
-| CSRF and vault roundtrip | 1.3 | `backend/src/test/java/com/financetracker/security/SecretVaultTest.java`, `server/test/csrf.test.ts` |
+| CSRF and vault roundtrip | 1.3 | `backend/src/test/java/com/financetracker/security/SecretVaultTest.java`, `backend/src/test/java/com/financetracker/security/CsrfCookieFilterTest.java` |
 | HITL tier 2 does not apply itself | 1.4 | `backend/src/test/java/com/financetracker/hitl/HitlGateTest.java` |
 | PostgreSQL harness | 1.5 | `backend/src/test/java/com/financetracker/support/PostgresIntegrationTest.java` |
 
@@ -562,9 +567,9 @@ Later phases call these. They do not invent parallel money paths.
 
 **C5. Citations.** AI prompts may include `calculation_id`, `journal_entries.id`, `hitl_action_queue.id`, and external `{url, retrieved_at}`. They may not include raw vault plaintext.
 
-**C6. Idempotency.** Header `X-Idempotency-Key` (already forwarded by `server/routes/finance.ts`) maps to `transactions.idempotency_key`. Journal originals are unique on `(user_id, source_type, source_id)`.
+**C6. Idempotency.** Header `X-Idempotency-Key` is read by `TransactionController` (Express only forwards it today). Journal originals are unique on `(user_id, source_type, source_id)`.
 
-**C7. Auth.** Browser calls Express only. Express sends the user JWT to Spring. Internal calls use `createSystemToken()` (60s) from `server/lib/auth.ts`. CSRF is Express-only.
+**C7. Auth.** The browser calls Spring only, at `VITE_API_URL`, with `credentials: 'include'`. Spring sets HttpOnly `auth_token` and `refresh_token`. Production uses `SameSite=None; Secure` because Vercel and Railway are different sites. Localhost uses `SameSite=Lax`. CSRF is the double-submit cookie enforced in Spring. There is no system JWT and no Express hop. `find-user` is not a browser route.
 
 **C8. Time.** Business calendars use `Asia/Kolkata`. Database timestamps are `timestamptz` UTC. NSE square-off is 15:05 IST. Intraday grade is 15:40 IST. Swing grade is 15:45 IST.
 
@@ -574,25 +579,29 @@ Later phases call these. They do not invent parallel money paths.
 
 **C11. Mandate constants (Phase 4, frozen).** General e-mandate above INR 15000.0000, or insurance, MF, or card mandate above INR 100000.0000, is stored as `MANUAL_AFA_REQUIRED`. The app does not collect AFA. It flags the row.
 
-**C12. Model constant.** Until Phase 9, runtime chat uses `meta/llama-3.3-70b-instruct` only.
+**C12. Model constant.** Until Phase 9, runtime chat uses `meta/llama-3.3-70b-instruct` only, from `AiController` after Phase 1.4.
+
+**C13. Middleware is gone after Phase 1.5.** Later phases add controllers under `backend/src/main/java/com/financetracker/`. They do not recreate `server/`. A path that still contains `VITE_MIDDLEWARE_URL` or `proxyToBackend` is a failed sign-off.
 
 ---
 
 ## 6. Roadmap
 
-Each phase has 3 to 5 sub-phases. A sub-phase is independently testable and stops for HITL before the next one starts. Prompts under `docs/prompts/phase-01/` are the Phase 1 execution source. Later prompt directories are created at sign-off.
+Phases 2 to 11 each have 3 to 5 sub-phases. Phase 1 has seven because the middleware cutover is part of the kernel. A sub-phase is independently testable and stops for HITL before the next one starts. Prompts under `docs/prompts/phase-01/` are the Phase 1 execution source. Later prompt directories are created at sign-off.
 
-### Phase 1. Kernel (prompts exist)
+### Phase 1. Kernel and middleware removal (prompts exist)
 
 | Sub-phase | Scope | Sign-off |
 |---|---|---|
-| 1.1 | V15 precision, pgvector extension, decimal strings, Jackson money codec, `decimal.js` | Checksums match. `tsc` clean. Existing Playwright smoke still logs in |
-| 1.2 | V16 journal, backfill, `JournalService` on the transaction write path | Trigger rejects imbalance. Backfill debits equal credits. GET transactions returns the same merchants |
-| 1.3 | V17 sessions, vault, CSRF, Zod on auth and new routes, SSRF helper, `DATABASE_URL` wired | Refresh survives process restart without Redis. CSRF failure is 403. Vault roundtrip |
-| 1.4 | V18 HITL + registry, V19 `document_chunks`, `/app/approvals` empty and list states | Tier 2 propose does not mutate finance tables |
-| 1.5 | Testcontainers PostgreSQL, fixture boundary, CI job, delete the fake `server/test/api.test.ts` behavior | `mvn test` runs the new tests on PostgreSQL. No new runtime mock |
+| 1.1 | V15 precision, pgvector extension, decimal strings from Spring, `decimal.js` in React | Checksums match. Frontend `tsc` clean. Playwright smoke still logs in through the current middleware (it is not deleted yet) |
+| 1.2 | V16 journal and backfill inside Spring. No new Express route | Trigger rejects imbalance. Backfill debits equal credits |
+| 1.3 | Browser calls Spring for auth and finance. CORS, HttpOnly cookies, CSRF, Supabase `DB_URL` / `DB_DIRECT_URL`, vault, refresh sessions | Login from Vite on port 5174 sets cookies. A mutation without `X-CSRF-Token` is 403. Flyway uses the direct URL |
+| 1.4 | Move AI (`WebClient` + `SseEmitter`), Stripe, quotes, SendGrid, seeds, MCP SSE, and smart-add normalization into Spring. Point every frontend service at `VITE_API_URL` | Chat stream emits SSE. Stripe webhook verifies a signature. No frontend file reads `VITE_MIDDLEWARE_URL` |
+| 1.5 | Delete `server/`, the root workspace entry, the middleware Railway start, and the Node CI job. Update `CLAUDE.md` | `rg` finds no `server/` directory and no `proxyToBackend`. `npm run docs:pdf` still works |
+| 1.6 | V18 HITL + registry, V19 `document_chunks`, `/app/approvals` | Tier 2 approve writes no journal line. The page calls Spring |
+| 1.7 | Testcontainers PostgreSQL 16 with pgvector, CI job | `mvn test` on PostgreSQL covers the journal trigger and the audit-log rule |
 
-Out of Phase 1: card lifecycle, broker sync, tax engine, chatbot rewrite, Next.js, changing `NVIDIA_MODEL`.
+Out of Phase 1: card lifecycle, broker sync, tax engine rewrite, the six-role router, Next.js, changing `NVIDIA_MODEL`.
 
 ### Phase 2. Module A
 
@@ -684,7 +693,7 @@ XIRR: solve `NPV(r) = 0`, `r_{n+1} = r_n - NPV/NPV'`, stop when `|NPV| <= 0.0001
 | 9.4 | Read tools and HITL-gated write tools |
 | 9.5 | Memory, traces, observability counters |
 
-This phase updates `server/routes/ai.ts` and `CLAUDE.md` together when the live model set changes.
+This phase updates `AiController` and `CLAUDE.md` together when the live model set changes. `server/routes/ai.ts` does not exist after Phase 1.5.
 
 ### Phase 10. Module I
 
@@ -714,9 +723,11 @@ This phase updates `server/routes/ai.ts` and `CLAUDE.md` together when the live 
 | `docs/prompts/phase-01/PHASE_01_MASTER.md` | Order, boundaries, contracts |
 | `docs/prompts/phase-01/subphase-1.1.md` | Precision |
 | `docs/prompts/phase-01/subphase-1.2.md` | Journal |
-| `docs/prompts/phase-01/subphase-1.3.md` | Security |
-| `docs/prompts/phase-01/subphase-1.4.md` | HITL |
-| `docs/prompts/phase-01/subphase-1.5.md` | Test harness |
+| `docs/prompts/phase-01/subphase-1.3.md` | Direct Spring auth, CORS, CSRF, Supabase pooler |
+| `docs/prompts/phase-01/subphase-1.4.md` | AI, Stripe, quotes, SSE moved into Spring |
+| `docs/prompts/phase-01/subphase-1.5.md` | Delete `server/` |
+| `docs/prompts/phase-01/subphase-1.6.md` | HITL |
+| `docs/prompts/phase-01/subphase-1.7.md` | PostgreSQL test harness |
 
 Each sub-phase file contains the nine sections required by the v6 brief.
 
@@ -724,7 +735,7 @@ Each sub-phase file contains the nine sections required by the v6 brief.
 
 ## 8. PDF build
 
-`scripts/build-plan-pdf.ts` compiles this file, `docs/audit/EXISTING_APP_AUDIT.md`, and `docs/prompts/**/*.md` into `docs/MASTER_BUILD_PLAN.pdf` with a table of contents, tables, diagram blocks, and page numbers.
+`scripts/build-plan-pdf.ts` compiles this file, `docs/audit/EXISTING_APP_AUDIT.md`, and `docs/prompts/**/*.md` into `docs/MASTER_BUILD_PLAN.pdf` with a table of contents, tables, diagram blocks, and page numbers. It imports Playwright only. It does not import Express, and it keeps working after `server/` is deleted.
 
 ```bash
 npm run docs:pdf

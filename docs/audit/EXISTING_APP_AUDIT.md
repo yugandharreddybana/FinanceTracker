@@ -23,25 +23,31 @@ No application feature code is changed by this audit.
 ## 1. What is actually running
 
 ```
-Browser (Vite SPA, React 19, React Router 7)
-        |  VITE_MIDDLEWARE_URL  Authorization: Bearer or httpOnly cookies
+Browser (Vite SPA, React 19, React Router 7, Vercel)
+        |  VITE_MIDDLEWARE_URL today. No Vite dev proxy.
         v
-Express middleware  server/  (Railway, PORT, 0.0.0.0)
-        |  JWT HS256 shared secret, system token for Node-to-Java
+Express middleware  server/  (Railway)   <-- REMOVE. Zero code remains.
+        |  cookies, NVIDIA, Stripe, proxies
         v
-Spring Boot 3.3 / Java 21  backend/  (Railway, port 8081 default)
+Spring Boot 3.3 / Java 21  backend/  (Railway, port 8081)
         |
         v
-PostgreSQL schema finance_app  (Supabase via DB_URL, Flyway, ddl-auto=validate)
+Supabase PostgreSQL schema finance_app
 ```
 
-Redis (`REDIS_URL`) is optional and used for refresh-token rotation and a sync-transaction cache. There is no second system of record for finance rows.
+Target after Phase 1.5:
 
-`server/index.ts` still logs that a missing `DATABASE_URL` falls back to a JSON user store. No `users.json` reader exists. `findUserByEmail` in `server/lib/auth.ts` calls Spring `GET /api/auth/find-user`. `pg` is a dependency of `server/package.json` and the repo root, and it is not used. Production still requires `DATABASE_URL` at boot and then ignores it.
+```
+Browser (Vite) -- HTTPS, cookies, CSRF --> Spring Boot -- JDBC --> Supabase PostgreSQL
+```
 
-Frontend never calls Spring directly (`packages/frontend/src/services/api.ts` uses only `VITE_MIDDLEWARE_URL`). Finance routes in `server/routes/finance.ts` are proxies. AI lives in `server/routes/ai.ts`. That split matches `CLAUDE.md` and stays.
+There is no Node API in that picture. `scripts/build-plan-pdf.ts` stays as a docs compiler. It does not run in production and it does not import `server/`.
 
-The target brief names Next.js App Router. This repository is a Vite SPA (`packages/frontend/vite.config.ts`) deployed with `packages/frontend/vercel.json`. Phases 1 through 9 stay on Vite. A shell rewrite is a separate HITL build gate, not a silent Phase 1 task. See `docs/MASTER_BUILD_PLAN.md` decision AD-01.
+Redis is optional today (refresh tokens and a transaction cache). The target does not require Redis. Sessions and rate limits live in Supabase.
+
+`CLAUDE.md` still says the frontend must not call Spring and that AI lives only in `server/routes/ai.ts`. That rule is superseded by this audit. Sub-Phase 1.5 updates `CLAUDE.md` when `server/` is deleted.
+
+The frontend shell stays Vite. See decision AD-01 in the master plan.
 
 ---
 
@@ -51,7 +57,7 @@ The target brief names Next.js App Router. This repository is a Vite SPA (`packa
 |---|---|---|
 | Frontend | React 19, TypeScript 5.8, Vite 6, Tailwind 4, React Router 7, Redux Toolkit, Recharts 3, d3, motion, lucide, react-markdown, vite-plugin-pwa | `packages/frontend/package.json` |
 | Routing | SPA tabs under `/app/*`, not file-based routes | `packages/frontend/src/App.tsx` |
-| Middleware | Express 4, TypeScript, cookie-parser, express-rate-limit, ioredis, stripe, pg (unused) | `server/package.json`, `server/index.ts` |
+| Middleware (removed in Phase 1.5) | Express 4, cookie-parser, express-rate-limit, ioredis, stripe, pg (unused) | `server/`. Responsibilities move to Spring. See section 12. |
 | Backend | Spring Boot 3.3.0, Java 21, Spring Security, JPA, Flyway, WebAuthn (Yubico 2.5.4), Lombok | `backend/pom.xml` |
 | Database | PostgreSQL, schema `finance_app`, Flyway V1–V14, Hibernate `validate` | `backend/src/main/resources/application.properties`, `db/migration/` |
 | Test DB | H2 on the Spring test profile | `backend/src/test/resources/application-test.properties` |
@@ -245,12 +251,12 @@ Context and services:
 | `UserService.java`, `FamilyAccountService.java`, `WebAuthnService.java` | `KEEP_AS_IS` | |
 | `JwtAuthenticationFilter.java`, `SecurityConfig.java`, `HibernateSchemaGuard.java` | `KEEP_AS_IS` | Do not enable Spring CSRF |
 | `DemoSampleDataSeeder.java`, `AdminAccountTierSeeder.java` | `REFACTOR_UPGRADE` | Seed amounts must be `BigDecimal` strings. No new sample arrays in production request paths |
-| `server/routes/ai.ts` | `REFACTOR_UPGRADE` | Phase 9. Phase 1 does not change `NVIDIA_MODEL` |
-| `server/routes/finance.ts` | `REFACTOR_UPGRADE` | Add proxies for new Spring routes. Keep `proxyToBackend` pure |
+| `server/routes/ai.ts` | `REPLACE_WITH_MIGRATION` | Moves to `AiController` in Phase 1.4. `NVIDIA_MODEL` string stays `meta/llama-3.3-70b-instruct` until Phase 9 |
+| `server/routes/finance.ts` | `REPLACE_WITH_MIGRATION` | Proxies are deleted in Phase 1.5. The browser calls the Spring controllers that already exist. |
 | `server/routes/investment.ts` | `REPLACE_WITH_MIGRATION` | `NSE_MOCK` is a runtime price source when `ALPHA_VANTAGE_API_KEY` is unset. Phase 5 removes it from the production path. Missing key returns 503 with a staleness reason |
-| `server/routes/auth.ts`, `server/middleware/auth.ts`, `server/lib/auth.ts` | `REFACTOR_UPGRADE` | CSRF, PostgreSQL refresh sessions, Zod on bodies |
+| `server/routes/auth.ts`, `server/middleware/auth.ts`, `server/lib/auth.ts` | `REPLACE_WITH_MIGRATION` | Cookie session, refresh, demo login, and SendGrid move into Spring in Phase 1.3, then these files are deleted. |
 | `server/lib/redis.ts` | `KEEP_AS_IS` | Optional accelerator after refresh tokens move to PostgreSQL |
-| `server/index.ts` | `REFACTOR_UPGRADE` | Remove the false JSON-store warning once `DATABASE_URL` is the shared Postgres |
+| `server/index.ts` | `REPLACE_WITH_MIGRATION` | Deleted in Phase 1.5 after Spring serves the browser. |
 | `server/routes/billing.ts`, `server/routes/subscription.ts` | `KEEP_AS_IS` | |
 | `server/lib/smartAddNormalize.ts`, `seedAccounts.ts`, `subscriptionSync.ts`, `frontendUrl.ts`, `env.ts` | `KEEP_AS_IS` | |
 
@@ -262,7 +268,7 @@ From `.env.example` and `packages/frontend/.env.example`. Nothing in this audit 
 
 | Variable | Where | Class | Notes |
 |---|---|---|---|
-| `VITE_MIDDLEWARE_URL` | Frontend | `KEEP_AS_IS` | Only public base URL |
+| `VITE_MIDDLEWARE_URL` | Frontend | `REPLACE_WITH_MIGRATION` | Replaced by `VITE_API_URL` pointing at Spring. |
 | `VITE_AGENT_DEBUG` | Frontend | `KEEP_AS_IS` | Off by default |
 | `PORT`, `NODE_ENV` | Express | `KEEP_AS_IS` | |
 | `JWT_SECRET` | Express + Spring `jwt.secret` | `KEEP_AS_IS` | Shared HS256 |
@@ -270,10 +276,10 @@ From `.env.example` and `packages/frontend/.env.example`. Nothing in this audit 
 | `NVIDIA_API_KEY` | `server/routes/ai.ts` | `KEEP_AS_IS` | Role slugs are Phase 9 |
 | `GEMINI_API_KEY` | Documented | `KEEP_AS_IS` | Not the active model. Do not add `VITE_GEMINI_*` |
 | `ALPHA_VANTAGE_API_KEY` | Investment route | `REPLACE_WITH_MIGRATION` | Phase 5 provider interface |
-| `DATABASE_URL` | Express boot check only | `REFACTOR_UPGRADE` | Must be the same database as `DB_URL` |
+| `DATABASE_URL` | Express boot check only | `REPLACE_WITH_MIGRATION` | Unused by queries. Deleted with `server/`. Spring uses `DB_URL` and `DB_DIRECT_URL`. |
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Spring | `KEEP_AS_IS` | Supabase pooler, `prepareThreshold=0` |
 | `DDL_AUTO` | Spring | `KEEP_AS_IS` | Must stay `validate` |
-| `JAVA_BACKEND_URL` | Express | `KEEP_AS_IS` | Default `http://localhost:8081` |
+| `JAVA_BACKEND_URL` | Express | `REPLACE_WITH_MIGRATION` | Deleted with the proxy. The browser uses `VITE_API_URL`. |
 | `JAVA_ALLOWED_ORIGINS` | Spring CORS | `KEEP_AS_IS` | Middleware origin only |
 | `FRONTEND_URL`, `ALLOWED_ORIGINS` | Express CORS | `KEEP_AS_IS` | |
 | `COOKIE_DOMAIN` | Auth cookies | `KEEP_AS_IS` | |
@@ -295,7 +301,7 @@ Phase 9 will add slug overrides (`AI_MODEL_FAST_ROUTER` and siblings). They are 
 
 | Path | What it does | Class |
 |---|---|---|
-| `server/test/api.test.ts` | In-memory array asserts. Imports `vitest`, which is not a server dependency. `server` test script is `npm run build` (`tsc` only). This file does not run | `REPLACE_WITH_MIGRATION` |
+| `server/test/api.test.ts` | In-memory array asserts. Imports `vitest`, which is not a server dependency. The server test script is `tsc` only, so this file does not run. Deleted with `server/` in Phase 1.5. JUnit replaces it. | `REPLACE_WITH_MIGRATION` |
 | `backend/src/test/java/.../PlanLimitServiceTest.java`, `PlanLimitsConfigTest.java`, `AdminAccountTierSeederTest.java`, `DiagnosticTest.java` | Unit tests on H2 | `KEEP_AS_IS` |
 | `e2e/*.spec.ts`, `e2e/comprehensive/*.spec.ts` | Playwright against the Vite app. 17 spec files. Auth, demo, subscription, route matrix | `KEEP_AS_IS` |
 | `playwright.config.ts` | Chromium, Firefox, WebKit. Spring is not started by `webServer` | `REFACTOR_UPGRADE` |
@@ -341,12 +347,98 @@ Preserved on purpose: auth, WebAuthn, family, Stripe tiers, Flyway history, soft
 
 ## 11. Phase 1 consequence
 
-Phase 1 is the kernel only:
+Phase 1 still builds the money kernel, and it also removes `server/`:
 
-1. Precision migration and decimal transport.
-2. Balanced journal beside existing transaction headers, with a reversible backfill.
-3. CSRF, AES-256-GCM vault, PostgreSQL refresh sessions, shared `DATABASE_URL`.
-4. HITL tables and an empty Approvals inbox.
-5. Real PostgreSQL tests and a ban on new runtime mocks.
+1. Precision migration and decimal strings (`BigDecimal` in Java, `decimal.js` in React).
+2. Balanced journal in Spring.
+3. Browser calls Spring directly: CORS, HttpOnly cookies, CSRF, Supabase pooler split.
+4. AI, Stripe, quotes, email, and seeds move into Spring. SSE uses `SseEmitter`.
+5. Delete `server/` and every script that starts it.
+6. HITL inbox calling Spring.
+7. Real PostgreSQL tests.
 
-Credit cards, trades, insurance, tax math, and the multi-model router are later phases. Their tables are specified in `docs/MASTER_BUILD_PLAN.md` so Phase 1 migrations do not block them and do not pretend to implement them.
+Credit cards, trades, insurance, tax math, and the multi-model router stay later phases.
+
+## 12. Middleware decommission map
+
+Every file under `server/` is classified `REPLACE_WITH_MIGRATION` (behavior moves to Spring or the React app) or removed because it only existed to proxy. Nothing is dropped without a destination.
+
+### 12.1 Express routes to Spring
+
+| Today | Spring destination | Notes |
+|---|---|---|
+| `POST/GET /api/auth/register`, `login`, `change-password`, `reset-password`, `verify-email`, `DELETE /by-email`, `find-user` | Already in `backend/src/main/java/com/financetracker/controller/AuthController.java` | Express wraps these with cookies and a system JWT. After cutover the browser calls these paths on Spring. `find-user` must stop returning `passwordHash` to any browser. It stays an internal service method. |
+| `POST /api/auth/demo-login`, `logout`, `GET /me`, `forgot-password`, `DELETE /account` | New methods on `AuthController` | Demo login and SendGrid (`server/routes/auth.ts` calls `https://api.sendgrid.com/v3/mail/send`) exist only in Express. |
+| WebAuthn routes under `/api/auth/webauthn` | Already `WebAuthnController.java` | Express re-issues the access cookie after verify. Spring sets that cookie. |
+| Family routes under `/api/auth/family` | Already `FamilyAccountController` at `/api/finance/family` | Frontend `api.ts` calls the Express path. Point it at `/api/finance/family`. |
+| Audit routes under `/api/auth/audit/logs` | Already `AuditLogController` at `/api/finance/audit-logs` | Same retarget. |
+| `/api/finance/*` CRUD proxies in `server/routes/finance.ts` | Already the matching `*Controller.java` under `/api/finance` | Delete the proxy. Do not reimplement CRUD. |
+| `GET /api/finance/dashboard/snapshot` | `DashboardController.java` | Express never proxied it. The browser will call it. |
+| `POST /api/finance/transactions/{id}/recategorise` | `TransactionController.java` | Same. Not exposed by Express today. |
+| `POST/GET /api/finance/sync-transactions` | `TransactionSyncController` using `finance_app.cache_entries` | Today a Redis blob (`txn_cache:<userId>`, 1 hour, max 5000 rows / 1_000_000 bytes). Redis is not required. |
+| `GET /api/finance/mcp/sse`, `POST /api/finance/mcp/message` | `McpSseController` with `SseEmitter` | Used by `AIOracle.tsx` via `MCPClient`. Keep the tool allowlist in `server/routes/finance.ts` (`MCP_ALLOWED_FIELDS`). In-memory `mcpClients` map moves to a Spring map with the same owner check. |
+| `GET /api/subscription/me` | Already `SubscriptionController` | Express only forwards. |
+| `POST /api/subscription/consume-ai` | Already `SubscriptionController`. Called in-process by the AI service | `server/middleware/aiQuota.ts` HTTP-calls Spring. That hop dies. |
+| `GET /api/billing/plans`, `POST /checkout`, `POST /portal`, `POST /webhook` | New `BillingController` + `stripe-java` | Webhook needs the raw body. Register the filter before Jackson. Dev mock when `STRIPE_SECRET_KEY` is unset stays non-production only. |
+| `POST /api/ai/process-input`, `categorize`, `analyze-file`, `oracle`, `insights`, `chat`, `chat-stream`, `forecast`, `tax-suggestions`, `GET /forecast` (405) | New `AiController` | `WebClient` to `https://integrate.api.nvidia.com/v1`. Model stays `meta/llama-3.3-70b-instruct`. `chat-stream` is `SseEmitter`. Key stays in the Spring env, never in Vite. |
+| `GET /api/investment/stock/:symbol` | New `QuoteController` | Alpha Vantage via `WebClient`. The `NSE_MOCK` map in `server/routes/investment.ts` is ported only so the page does not go blank, and Phase 5 deletes it from the production profile. |
+| `GET /api/health` | Already `HealthController` | Add AI-key and database checks that `server/index.ts` reports today. |
+
+### 12.2 File-by-file destination
+
+| File | Destination |
+|---|---|
+| `server/index.ts` | CORS, security headers, body limits, listen `0.0.0.0:$PORT`, and the error JSON shape move into Spring `SecurityConfig`, a `CorsConfigurationSource`, and `GlobalExceptionHandler`. Boot no longer mentions a JSON user store. |
+| `server/middleware/auth.ts` | `JwtAuthenticationFilter.java` already verifies HS256. Cookie read, refresh rotation, and idle timeout move into that filter plus `RefreshSessionService`. |
+| `server/middleware/aiQuota.ts` | In-process call to `AiUsageService` at the start of `AiController`. |
+| `server/lib/auth.ts` | Cookie issuance, refresh hashes, and password flow live in `AuthController` / `UserService`. Delete `createSystemToken`. The browser is the client. |
+| `server/lib/redis.ts` | Not ported. Optional Redis is gone with the middleware. PostgreSQL holds sessions, cache, and rate limits. |
+| `server/lib/seedAccounts.ts` | Extend `AdminAccountTierSeeder.java` with the same five emails (`demo@yugifinance.com`, `yugi@example.com`, `free@`, `pro@`, `enterprise@yugifinance.com`). Passwords stay env-only (`DEMO_PASSWORD`, `ADMIN_SEED_PASSWORD`). |
+| `server/lib/subscriptionSync.ts` | `BillingController` updates `AppUser` plan fields in-process. Delete the HTTP sync and `SUBSCRIPTION_SYNC_SECRET` hop. |
+| `server/lib/smartAddNormalize.ts` | Port to `backend/src/main/java/com/financetracker/ai/SmartAddNormalizer.java` before deleting the TS file. Behavior stays. |
+| `server/lib/frontendUrl.ts` | Spring `app.frontend-url` used for password-reset links and Stripe return URLs. |
+| `server/lib/env.ts` | Spring `@ConfigurationProperties` / existing env reads. Fail production boot when `JWT_SECRET`, `DB_URL`, `DB_DIRECT_URL`, `DB_USERNAME`, or `DB_PASSWORD` is missing. |
+| `server/routes/ai.ts` | `AiController` + `NvidiaClient` (`WebClient`). |
+| `server/routes/auth.ts` | `AuthController` additions (mail, demo, cookies). |
+| `server/routes/billing.ts` | `BillingController`. |
+| `server/routes/finance.ts` | Delete. Spring controllers remain. |
+| `server/routes/investment.ts` | `QuoteController`. |
+| `server/routes/subscription.ts` | Delete. |
+| `server/test/api.test.ts` | Delete. It does not run (Vitest is not a server dependency; `npm test` in `server/package.json` is `tsc`). Replacement tests are JUnit on PostgreSQL. |
+| `server/package.json`, `tsconfig.json`, `nixpacks.toml`, `railway.json` | Delete with the directory. |
+| Root `package.json` workspace entry `"server"` and scripts `dev:server`, `build:server`, `start:middleware` | Remove in Sub-Phase 1.5. Keep `docs:pdf`. |
+| Root `railway.json` (`npm start` of the middleware) | Remove or point the Railway service at `backend/` only. One Railway service for the API. |
+| `pg` and `ioredis` and `express` and `stripe` (Node) dependencies | Leave the repo with `server/`. Stripe continues as `com.stripe:stripe-java` on the backend. |
+
+### 12.3 CORS, cookies, CSRF, and the browser URL
+
+Verified today:
+
+- `packages/frontend/vite.config.ts` has no `server.proxy`. The dev server is port **5174** (`strictPort: true`). The browser calls an absolute URL.
+- `packages/frontend/src/services/api.ts` reads `VITE_MIDDLEWARE_URL`, requires `https` in production, and prefixes `/api/finance`.
+- Spring CORS (`SecurityConfig.java`, `app.allowed-origins`) defaults to `http://localhost:4000`, the old middleware port. The browser origin `http://localhost:5174` is not allowed.
+- Express CORS allows the `FRONTEND_URL` list plus localhost 5173, 5174, 3000, and 8080. Credentials are allowed only for an exact origin match.
+- Cookies in `server/lib/auth.ts`: `auth_token` (15 min) and `refresh_token` (7 days), `httpOnly`, `sameSite: "lax"`, `secure` when `NODE_ENV=production`. A non-httpOnly CSRF cookie does not exist.
+- Vercel (`packages/frontend`) and Railway (API) are different sites. `SameSite=Lax` is not sent on cross-site `fetch`. Production cookies that must ride on `fetch` are `SameSite=None; Secure`. Localhost ports are same-site, so dev keeps `SameSite=Lax`.
+- Spring CSRF is disabled because the browser never called Spring. After the cutover the browser does. Use a stateless double-submit cookie (`csrf_token` readable by JS, header `X-CSRF-Token`), not a `JSESSIONID`. Stripe webhook is excluded. A request that has only `Authorization: Bearer` and no auth cookie skips CSRF.
+- `packages/frontend/vercel.json` CSP `connect-src` already includes `https:` and `http://localhost:*`, so a direct Railway HTTPS call is allowed. The install command is `pnpm install --no-frozen-lockfile` while `packages/frontend/package-lock.json` is npm. GitHub Actions uses `npm ci` and passes. Preview deploys have been failing independently of this docs change. Sub-Phase 1.5 sets `installCommand` to `npm ci` when that file is touched for the cutover.
+
+Target env for the SPA: `VITE_API_URL` (Spring origin, `https` in production). Delete `VITE_MIDDLEWARE_URL` in the same change. Do not add a Vite proxy. A proxy would hide the CORS failure that production will hit.
+
+### 12.4 Supabase pooling
+
+`backend/src/main/resources/application.properties` uses one `DB_URL` for Hikari and Flyway. The comment names the Supabase transaction pooler on port **6543** and `prepareThreshold=0`. Hikari also runs `SET search_path TO finance_app` on every connection.
+
+Transaction-mode PgBouncer (port 6543) does not keep session state. `SET search_path` and Flyway's advisory locks are session features. `prepareThreshold=0` only disables prepared statements. It does not make Flyway safe on that pooler.
+
+Target, applied in Sub-Phase 1.3:
+
+| Setting | Value |
+|---|---|
+| `DB_URL` | Supabase **transaction** pooler, port 6543, JDBC `prepareThreshold=0` and `currentSchema=finance_app`. This is the runtime Hikari URL. |
+| `DB_DIRECT_URL` | Supabase **direct** host, port 5432, no PgBouncer. `spring.flyway.url=${DB_DIRECT_URL}`. |
+| Hikari `maximum-pool-size` | Stay at 10. PgBouncer is the pool. Do not raise Hikari above the Supabase client cap. |
+| `connection-init-sql` | Remove the `SET search_path` once `currentSchema` is on `DB_URL`. |
+| Dev profile `application-dev.properties` | H2 file and `ddl-auto=update` with Flyway off. That profile is not production and is not the Phase 1.7 witness. Production profile stays `ddl-auto=validate` and Flyway on. |
+
+`DATABASE_URL` on the Express service is unused for queries. It is deleted with the middleware. Spring does not read it.

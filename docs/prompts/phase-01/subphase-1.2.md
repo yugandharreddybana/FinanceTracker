@@ -12,7 +12,7 @@
 - Backfill one balanced entry per existing `transactions` row. Do not journal `bank_accounts.balance` (that would double count).
 - Route `TransactionService` create, update, and delete through the journal in the same database transaction.
 - Update posts a reversal plus a new entry. Delete posts a reversal and keeps the transaction soft-delete behavior already in the service. If delete is hard today, do not change that policy: still post the reversal, and do not add a new soft-delete column.
-- Expose read-only `GET /api/finance/journal` and `GET /api/finance/journal/{id}` through the existing proxy.
+- Expose read-only `GET /api/finance/journal` and `GET /api/finance/journal/{id}` on Spring. Do not add an Express proxy. The browser starts calling Spring in Sub-Phase 1.3. Until then, tests use `MockMvc`.
 - Store `calculation_runs` for each posting with domain `journal_post` and formula version `journal_post_v1`.
 
 ### Out of scope
@@ -32,14 +32,14 @@
 - `backend/src/main/java/com/financetracker/model/Transaction.java` (idempotency key, `uq_tx_idempotency`)
 - `backend/src/main/java/com/financetracker/repository/TransactionRepository.java`
 - `backend/src/main/resources/db/migration/V2__audit_idempotency_budget_period.sql` (rule style to copy for nothing in this phase; audit rules stay)
-- `server/routes/finance.ts` (`proxyToBackend`, `ID_PATTERN`)
+- `server/routes/finance.ts` only to confirm you are not adding a proxy. The file is deleted in Sub-Phase 1.5.
 - `packages/frontend/src/services/api.ts` (idempotency header `X-Idempotency-Key`)
 - `docs/MASTER_BUILD_PLAN.md` section 3.2
 
 ### Modify
 
 - `TransactionService.java` so create, update, and delete call `JournalService` before commit.
-- `server/routes/finance.ts` with two proxy lines for the GET journal routes. No logic in the proxy.
+- Nothing under `server/`.
 
 ### Create
 
@@ -193,19 +193,9 @@ Rounding: inputs already scale 4 from 1.1. `abs` then `setScale(4, HALF_EVEN)` i
 
 `JournalEntryDto` fields: `id`, `entryDate`, `sourceType`, `sourceId`, `memo`, `currency`, `contentSha256`, `calculationId`, `reversalOf`, `lines`. Each line: `lineNo`, `side`, `accountCode`, `amount` (string scale 4), `currency`.
 
-Spring mapping: `JournalController` at `/api/finance/journal`. Express:
+Spring mapping: `JournalController` at `/api/finance/journal`. The browser does not call it until Sub-Phase 1.3 switches `VITE_API_URL`. Journal ids must match `^[A-Za-z0-9._-]{1,100}$`. Use `jrn_` + 22 url-safe chars.
 
-```ts
-router.get("/journal", (req, res) => proxyToBackend(req, res, "/journal"));
-router.get("/journal/:id", (req, res) => {
-  if (!requireValidId(req, res, req.params.id)) return;
-  proxyToBackend(req, res, `/journal/${encodeURIComponent(req.params.id)}`);
-});
-```
-
-Use the existing `requireValidId` and `ID_PATTERN` in `server/routes/finance.ts`. Journal ids you generate must match `^[A-Za-z0-9._-]{1,100}$`. Use `jrn_` + 22 url-safe chars.
-
-No CSRF change yet. No SSRF. No Zod yet. Validate `id` with the existing pattern. Reject a query `limit` above 200 with 400 `{ "error": "limit must be 1..200" }`. Default limit 50.
+No CSRF change yet (Sub-Phase 1.3). No SSRF. Validate `id` in the controller. Reject a query `limit` above 200 with 400 `{ "error": "limit must be 1..200" }`. Default limit 50. Auth is the existing `JwtAuthenticationFilter`. `MockMvc` tests send `Authorization: Bearer` signed with the test `JWT_SECRET`.
 
 Create and update transaction request bodies stay as they are after 1.1 (money strings). A failed balance trigger surfaces as 500 `{ "error": "Server Error" }` only if `JournalService` has a bug. The service must refuse to call the database with unequal lines and return 400 `{ "error": "Journal entry is not balanced" }` first.
 
@@ -282,7 +272,7 @@ Checklist:
 - [ ] `sum(debits) = sum(credits)` for every backfilled entry (SQL in the migration raises otherwise).
 - [ ] Update reverses and supersedes. Old lines remain.
 - [ ] `GET /api/finance/transactions` still returns the same ids.
-- [ ] Express journal routes are pure proxies.
+- [ ] No file under `server/` was edited.
 - [ ] `net_worth_snapshots` has zero rows and no public POST.
 - [ ] No AI file changed.
 - [ ] No new runtime mock.
