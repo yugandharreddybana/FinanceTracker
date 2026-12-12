@@ -282,7 +282,8 @@ export async function ensureDemoUser(): Promise<void> {
       salt,
       hashIterations: PASSWORD_ITERATIONS,
       emailVerified: true,
-      planTier: "FREE",
+      // Demo workspace unlocks feature surfaces for local/e2e verification.
+      planTier: "ENTERPRISE",
     },
   });
   await ensureProfile(user);

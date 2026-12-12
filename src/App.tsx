@@ -4,6 +4,7 @@ import { TopBar } from './components/TopBar';
 import { SmartAddModal } from './components/SmartAddModal';
 import { LandingPage } from './components/LandingPage';
 import { LoginPage } from './components/LoginPage';
+import { SignupPage } from './components/SignupPage';
 import { ForgotPasswordPage } from './components/ForgotPasswordPage';
 import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { InfoPage } from './components/InfoPage';
@@ -373,6 +374,12 @@ function MainApp() {
           authChecking ? null :
           !isLoggedIn ? (
             <LoginPage key="login" />
+          ) : <Navigate to="/app/dashboard" replace />
+        } />
+        <Route path="/signup" element={
+          authChecking ? null :
+          !isLoggedIn ? (
+            <SignupPage key="signup" />
           ) : <Navigate to="/app/dashboard" replace />
         } />
         <Route path="/forgot-password" element={

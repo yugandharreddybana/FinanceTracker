@@ -5,13 +5,14 @@ import { useFinance } from '../context/FinanceContext';
 import { Brain, Mail, Lock, ArrowRight, Loader2, Eye, EyeOff } from 'lucide-react';
 
 export function LoginPage() {
-  const { login } = useFinance();
+  const { login, demoLogin } = useFinance();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isDemoLoading, setIsDemoLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -106,12 +107,39 @@ export function LoginPage() {
 
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || isDemoLoading}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-white py-4 text-sm font-black text-slate-900 shadow-2xl shadow-white/10 transition-all hover:shadow-white/20 hover:scale-[1.02] active:scale-95 disabled:opacity-60 disabled:shadow-none"
           >
             {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <>Sign In <ArrowRight className="h-5 w-5" /></>}
           </button>
         </form>
+
+        <button
+          type="button"
+          data-testid="login-demo-button"
+          disabled={isLoading || isDemoLoading}
+          onClick={async () => {
+            setError('');
+            setIsDemoLoading(true);
+            try {
+              const ok = await demoLogin();
+              if (ok) navigate('/app/dashboard');
+              else setError('Demo login failed');
+            } catch {
+              setError('Demo login is unavailable');
+            } finally {
+              setIsDemoLoading(false);
+            }
+          }}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 py-3 text-sm font-bold text-slate-200 transition-all hover:bg-white/10 disabled:opacity-60"
+        >
+          {isDemoLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Try demo account'}
+        </button>
+
+        <p className="mt-8 text-center text-sm text-slate-500">
+          New here?{' '}
+          <Link to="/signup" className="font-bold text-emerald-400 hover:text-emerald-300">Create one free</Link>
+        </p>
       </motion.div>
     </div>
   );

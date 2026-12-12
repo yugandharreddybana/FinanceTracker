@@ -46,10 +46,10 @@ export default defineConfig({
     },
   ],
 
-  /* Frontend + Express middleware (Spring Boot must be running separately for full finance APIs). */
+  /* Unified Express + Vite app (appServer.ts) on PORT 3000. */
   webServer: {
     command: 'npm run dev',
-    url: 'http://localhost:5174',
+    url: 'http://localhost:3000/api/health',
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },

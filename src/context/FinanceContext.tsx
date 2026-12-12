@@ -51,6 +51,8 @@ interface FinanceContextType {
   authReady: boolean;
   updateUserProfile: (updates: Partial<UserProfile>) => void;
   login: (email: string, password: string) => Promise<boolean>;
+  signup: (name: string, email: string, password: string) => Promise<boolean>;
+  demoLogin: () => Promise<boolean>;
   logout: () => Promise<void>;
   clearDataForNewUser: (email?: string) => void;
   refreshData: () => Promise<void>;
@@ -587,15 +589,27 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       setDataRefreshError(null);
 
       try {
+        // Plan-gated lists (loans/recurring/investments/income) return 403 on FREE —
+        // treat those as empty so hydration still succeeds for unlocked resources.
+        const soft = async <T,>(load: () => Promise<T[]>, fallback: T[] = []): Promise<T[]> => {
+          try {
+            return await load();
+          } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : String(error);
+            if (/upgrade required|403|plan limit/i.test(message)) return fallback;
+            throw error;
+          }
+        };
+
         const [txs, goals, recs, lns, bdgts, accs, incs, invs] = await Promise.all([
           financeApi.getTransactions(),
           financeApi.getSavingsGoals(),
-          financeApi.getRecurringPayments(),
-          financeApi.getLoans(),
+          soft(() => financeApi.getRecurringPayments()),
+          soft(() => financeApi.getLoans()),
           financeApi.getBudgets(),
           financeApi.getAccounts(),
-          financeApi.getIncomeSources(),
-          financeApi.getInvestments()
+          soft(() => financeApi.getIncomeSources()),
+          soft(() => financeApi.getInvestments()),
         ]);
 
         setTransactions(txs);
@@ -659,6 +673,30 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
     }));
     setIsLoggedIn(true);
 
+    return true;
+  }, [setUserProfile]);
+
+  const signup = useCallback(async (name: string, email: string, password: string) => {
+    const response = await authApi.register(name, email, password);
+    const sessionUser = response?.user;
+    setUserProfile((prev) => ({
+      ...prev,
+      name: sessionUser?.name || name,
+      email: sessionUser?.email || email,
+    }));
+    setIsLoggedIn(true);
+    return true;
+  }, [setUserProfile]);
+
+  const demoLogin = useCallback(async () => {
+    const response = await authApi.demoLogin();
+    const sessionUser = response?.user;
+    setUserProfile((prev) => ({
+      ...prev,
+      name: sessionUser?.name || "Demo",
+      email: sessionUser?.email || "demo@yugifinance.com",
+    }));
+    setIsLoggedIn(true);
     return true;
   }, [setUserProfile]);
 
@@ -1856,6 +1894,8 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       isLoggedIn,
       authReady,
       login,
+      signup,
+      demoLogin,
       logout,
       updateUserProfile,
       clearDataForNewUser,
