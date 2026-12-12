@@ -1,0 +1,1 @@
+Minimal landing page: logo + sign in only; remove all pricing/tier/billing system
