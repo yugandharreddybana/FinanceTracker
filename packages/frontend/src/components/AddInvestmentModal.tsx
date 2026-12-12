@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, TrendingUp, Coins, Globe, Plus, Search, Loader2, Pencil } from 'lucide-react';
 import { Investment } from '../types';
 import { investmentService, NSE_POPULAR_STOCKS, CRYPTO_ID_MAP } from '../services/investmentService';
-import { cn } from '../lib/utils';
+import { cn, formatCurrency } from '../lib/utils';
+import { moneyText } from '../lib/money';
 
 interface AddInvestmentModalProps {
   isOpen: boolean;
@@ -28,7 +29,7 @@ export const AddInvestmentModal: React.FC<AddInvestmentModalProps> = ({
   const [avgPrice, setAvgPrice] = useState('');
   const [currency, setCurrency] = useState('INR');
   const [isSearching, setIsSearching] = useState(false);
-  const [foundAsset, setFoundAsset] = useState<{ symbol: string; price: number } | null>(null);
+  const [foundAsset, setFoundAsset] = useState<{ symbol: string; price: string } | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   // Pre-populate form when editing
@@ -74,8 +75,9 @@ export const AddInvestmentModal: React.FC<AddInvestmentModalProps> = ({
       }
 
       if (priceData) {
-        setFoundAsset(priceData);
-        if (!avgPrice) setAvgPrice(priceData.price.toString());
+        const price = moneyText(priceData.price);
+        setFoundAsset({ symbol: priceData.symbol, price });
+        if (!avgPrice) setAvgPrice(price);
         if (!name) {
           const nseInfo = NSE_POPULAR_STOCKS.find(s => s.symbol === symbol.toUpperCase());
           setName(nseInfo?.name || symbol.toUpperCase());
@@ -104,9 +106,9 @@ export const AddInvestmentModal: React.FC<AddInvestmentModalProps> = ({
         symbol: symbol.toUpperCase(),
         name: name || symbol.toUpperCase(),
         type,
-        quantity: parseFloat(quantity),
-        averagePrice: parseFloat(avgPrice),
-        currentPrice: foundAsset?.price || parseFloat(avgPrice),
+        quantity: moneyText(quantity, 6),
+        averagePrice: moneyText(avgPrice),
+        currentPrice: foundAsset?.price || moneyText(avgPrice),
         currency: currency,
         lastUpdated: new Date().toISOString(),
       });
@@ -116,9 +118,9 @@ export const AddInvestmentModal: React.FC<AddInvestmentModalProps> = ({
         symbol: symbol.toUpperCase(),
         name: name || symbol.toUpperCase(),
         type,
-        quantity: parseFloat(quantity),
-        averagePrice: parseFloat(avgPrice),
-        currentPrice: foundAsset?.price || parseFloat(avgPrice),
+        quantity: moneyText(quantity, 6),
+        averagePrice: moneyText(avgPrice),
+        currentPrice: foundAsset?.price || moneyText(avgPrice),
         currency: currency,
         lastUpdated: new Date().toISOString(),
       };
@@ -267,7 +269,7 @@ export const AddInvestmentModal: React.FC<AddInvestmentModalProps> = ({
                       animate={{ opacity: 1, y: 0 }}
                       className="mt-2 text-[10px] font-bold text-accent uppercase tracking-widest"
                     >
-                      Current Market Price: {foundAsset.price.toLocaleString(undefined, { style: 'currency', currency: currency })}
+                      Current Market Price: {formatCurrency(foundAsset.price, currency)}
                     </motion.p>
                   )}
                 </div>

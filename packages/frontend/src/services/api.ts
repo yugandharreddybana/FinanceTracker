@@ -366,7 +366,7 @@ export const financeApi = {
       }),
     }),
 
-  categorizeAI: (targets: { id: string; merchant: string; amount: number; currentCategory?: string }[]): Promise<Record<string, { category: string; confidence: number }[]>> =>
+  categorizeAI: (targets: { id: string; merchant: string; amount: string; currentCategory?: string }[]): Promise<Record<string, { category: string; confidence: number }[]>> =>
     apiFetch(`${MIDDLEWARE_BASE}/api/ai/categorize`, {
       method: 'POST',
       body: JSON.stringify({ targets }),

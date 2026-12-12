@@ -1,5 +1,8 @@
 package com.financetracker.model;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.financetracker.config.MoneyJacksonConfig;
 import lombok.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -21,7 +24,11 @@ public class DashboardSnapshot {
 
     // Phase4.032: Structured currency-based metrics to eliminate flat currency summations
     private Map<String, CurrencyBreakdown> netWorthByCurrency;
+    @JsonSerialize(contentUsing = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(contentUsing = MoneyJacksonConfig.MoneyDeserializer.class)
     private Map<String, BigDecimal> totalInvestmentValueByCurrency;
+    @JsonSerialize(contentUsing = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(contentUsing = MoneyJacksonConfig.MoneyDeserializer.class)
     private Map<String, BigDecimal> totalSavingsProgressByCurrency;
 
     // Budgets (count across all categories/currencies)
@@ -43,6 +50,7 @@ public class DashboardSnapshot {
     // Let's stick to: Map<String, BigDecimal> spendingByCategory representing the most active/base currency, 
     // or Map<String, Map<String, BigDecimal>> spendingByCategoryByCurrency for absolute correctness! 
     // Let's use Map<String, Map<String, BigDecimal>> spendingByCategoryByCurrency.
+    @JsonSerialize(using = MoneyJacksonConfig.CategoryMoneySerializer.class)
     private Map<String, Map<String, BigDecimal>> spendingByCategoryByCurrency;
 
     @Data
@@ -50,10 +58,20 @@ public class DashboardSnapshot {
     @AllArgsConstructor
     @Builder
     public static class CurrencyBreakdown {
+        @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+        @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
         private BigDecimal total;
+        @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+        @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
         private BigDecimal assets;
+        @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+        @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
         private BigDecimal liabilities;
+        @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+        @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
         private BigDecimal income;
+        @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+        @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
         private BigDecimal expenses;
         private BigDecimal change; // Percentage or absolute change, defaulted to ZERO if unavailable
         private BigDecimal savingsRate; // calculated per currency

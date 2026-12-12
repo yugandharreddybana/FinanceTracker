@@ -1,8 +1,9 @@
 import { MIDDLEWARE_BASE } from './api';
+import { moneyText } from '../lib/money';
 
 export interface ForecastData {
   year: number;
-  estimatedNetWorth: number;
+  estimatedNetWorth: string;
   confidence: 'low' | 'medium' | 'high';
   reasoning: string;
 }
@@ -10,9 +11,32 @@ export interface ForecastData {
 export interface TaxSuggestion {
   title: string;
   description: string;
-  potentialSavings: number;
+  potentialSavings: string;
   difficulty: 'easy' | 'medium' | 'hard';
   steps?: string[];
+}
+
+function readObject(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function normalizeTaxSuggestion(value: unknown): TaxSuggestion | null {
+  const row = readObject(value);
+  if (!row) return null;
+  const difficulty = row.difficulty === 'easy' || row.difficulty === 'medium' || row.difficulty === 'hard'
+    ? row.difficulty
+    : 'medium';
+  const steps = Array.isArray(row.steps)
+    ? row.steps.filter((step): step is string => typeof step === 'string')
+    : undefined;
+  return {
+    title: typeof row.title === 'string' ? row.title : '',
+    description: typeof row.description === 'string' ? row.description : '',
+    potentialSavings: moneyText(row.potentialSavings),
+    difficulty,
+    steps,
+  };
 }
 
 const DEFAULT_TAX_DISCLAIMER =
@@ -53,7 +77,7 @@ class AIService {
     }
   }
 
-  async getNetWorthForecast(currentNetWorth: number, monthlySavings: number, riskProfile: string): Promise<ForecastData[]> {
+  async getNetWorthForecast(currentNetWorth: string, monthlySavings: string, riskProfile: string): Promise<ForecastData[]> {
     try {
       const res = await fetch(`${this.baseUrl}/forecast`, {
         method: 'POST',
@@ -62,17 +86,33 @@ class AIService {
         body: JSON.stringify({ currentNetWorth, monthlySavings, riskProfile }),
       });
       if (!res.ok) throw new Error('Forecast request failed');
-      const data = await res.json();
+      const data: unknown = await res.json();
       if (Array.isArray(data)) {
-        return data as ForecastData[];
+        return data.flatMap((item) => {
+          const row = readObject(item);
+          if (!row) return [];
+          const year = typeof row.year === 'number' ? row.year : Number(row.year);
+          if (!Number.isFinite(year)) return [];
+          const confidence = row.confidence === 'low' || row.confidence === 'medium' || row.confidence === 'high'
+            ? row.confidence
+            : 'medium';
+          return [{
+            year,
+            estimatedNetWorth: moneyText(row.estimatedNetWorth),
+            confidence,
+            reasoning: typeof row.reasoning === 'string' ? row.reasoning : '',
+          }];
+        });
       }
-      if (data && typeof data === 'object' && typeof data.years5 === 'number') {
-        const summary = typeof data.summary === 'string' ? data.summary : '';
-        return [
-          { year: 5, estimatedNetWorth: data.years5, confidence: 'medium', reasoning: summary },
-          { year: 10, estimatedNetWorth: data.years10, confidence: 'medium', reasoning: summary },
-          { year: 20, estimatedNetWorth: data.years20, confidence: 'medium', reasoning: summary },
-        ];
+      const record = readObject(data);
+      if (record && (typeof record.years5 === 'number' || typeof record.years5 === 'string')) {
+        const summary = typeof record.summary === 'string' ? record.summary : '';
+        return [5, 10, 20].map((year) => ({
+          year,
+          estimatedNetWorth: moneyText(record[`years${year}`]),
+          confidence: 'medium' as const,
+          reasoning: summary,
+        }));
       }
       return [];
     } catch (error) {
@@ -96,19 +136,28 @@ class AIService {
         }),
       });
       if (!res.ok) throw new Error('Tax suggestions request failed');
-      const data = await res.json();
+      const data: unknown = await res.json();
       if (Array.isArray(data)) {
         return {
-          suggestions: data as TaxSuggestion[],
+          suggestions: data.flatMap((item) => {
+            const suggestion = normalizeTaxSuggestion(item);
+            return suggestion ? [suggestion] : [];
+          }),
           disclaimer: DEFAULT_TAX_DISCLAIMER,
           jurisdiction: 'UNSPECIFIED',
         };
       }
-      const suggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
+      const record = readObject(data);
+      const suggestions = record && Array.isArray(record.suggestions)
+        ? record.suggestions.flatMap((item) => {
+            const suggestion = normalizeTaxSuggestion(item);
+            return suggestion ? [suggestion] : [];
+          })
+        : [];
       return {
         suggestions,
-        disclaimer: typeof data.disclaimer === 'string' ? data.disclaimer : DEFAULT_TAX_DISCLAIMER,
-        jurisdiction: typeof data.jurisdiction === 'string' ? data.jurisdiction : 'UNSPECIFIED',
+        disclaimer: typeof record?.disclaimer === 'string' ? record.disclaimer : DEFAULT_TAX_DISCLAIMER,
+        jurisdiction: typeof record?.jurisdiction === 'string' ? record.jurisdiction : 'UNSPECIFIED',
       };
     } catch (error) {
       console.error('AI Tax Suggestion error:', error);

@@ -1,8 +1,17 @@
+export interface CurrencyMoneyTotals {
+  total: string;
+  assets: string;
+  liabilities: string;
+  income: string;
+  expenses: string;
+  change: number;
+}
+
 export interface Transaction {
   id: string;
   date: string;
   merchant: string;
-  amount: number;
+  amount: string;
   category: string;
   type: 'expense' | 'income';
   status: 'confirmed' | 'pending';
@@ -16,8 +25,8 @@ export interface Transaction {
 export interface SavingsGoal {
   id: string;
   name: string;
-  target: number;
-  current: number;
+  target: string;
+  current: string;
   emoji: string;
   deadline?: string;
   isHero?: boolean;
@@ -36,16 +45,16 @@ export interface BankAccount {
   id: string;
   name: string;
   type: 'Current' | 'Savings' | 'Credit';
-  balance: number;
+  balance: string;
   bank: string;
   color: string;
   lastSynced: string;
   currency?: string;
   // Credit Card specific
-  creditLimit?: number;
+  creditLimit?: string;
   dueDate?: string;
-  apr?: number;
-  minPayment?: number;
+  apr?: string;
+  minPayment?: string;
   cardNetwork?: 'Visa' | 'Mastercard' | 'Amex' | 'Discover';
   cardNumberLast4?: string;
   isJoint?: boolean;
@@ -65,13 +74,13 @@ export interface Budget {
   id: string;
   category: string;
   emoji: string;
-  limit: number;
-  spent: number;
+  limit: string;
+  spent: string;
   color: string;
   period?: 'Monthly' | 'Weekly' | 'Annual';
   rolloverEnabled?: boolean;
-  rolloverAmount?: number;
-  perTransactionLimit?: number;
+  rolloverAmount?: string;
+  perTransactionLimit?: string;
   dueDate?: string;
   currency?: string;
 }
@@ -79,7 +88,7 @@ export interface Budget {
 export interface RecurringPayment {
   id: string;
   name: string;
-  amount: number;
+  amount: string;
   date: number; // day of month
   dueDate?: string;
   category: string;
@@ -90,7 +99,7 @@ export interface RecurringPayment {
   paymentMethod?: string;
   history?: {
     date: string;
-    amount: number;
+    amount: string;
     status: 'Success' | 'Failed';
   }[];
 }
@@ -98,7 +107,7 @@ export interface RecurringPayment {
 export interface IncomeSource {
   id: string;
   source: string;
-  amount: number;
+  amount: string;
   lastReceivedDate: string;
   nextPaymentDate?: string;
   frequency: string;
@@ -109,10 +118,10 @@ export interface IncomeSource {
 export interface Loan {
   id: string;
   name: string;
-  totalAmount: number;
-  remainingAmount: number;
-  monthlyEMI: number;
-  interestRate: number;
+  totalAmount: string;
+  remainingAmount: string;
+  monthlyEMI: string;
+  interestRate: string;
   tenureYears: number;
   startDate: string;
   endDate: string;
@@ -121,9 +130,9 @@ export interface Loan {
   currency?: string;
   payments?: {
     date: string;
-    amount: number;
-    principal: number;
-    interest: number;
+    amount: string;
+    principal: string;
+    interest: string;
   }[];
 }
 
@@ -157,14 +166,7 @@ export interface OracleFinanceContextPayload {
   recurringPayments: RecurringPayment[];
   investments: Investment[];
   incomeSources: IncomeSource[];
-  netWorthByCurrency: Record<string, {
-    total: number;
-    assets: number;
-    liabilities: number;
-    income: number;
-    expenses: number;
-    change: number;
-  }>;
+  netWorthByCurrency: Record<string, CurrencyMoneyTotals>;
   healthMetricsByCurrency: Record<string, {
     savingsRate: number;
     debtRatio: number;
@@ -182,9 +184,9 @@ export interface Investment {
   symbol: string;
   name: string;
   type: 'Stock' | 'Crypto' | 'ETF';
-  quantity: number;
-  averagePrice: number;
-  currentPrice: number;
+  quantity: string;
+  averagePrice: string;
+  currentPrice: string;
   currency: string;
   lastUpdated: string;
 }
@@ -226,15 +228,15 @@ export interface TaxReport {
   year: number;
   generatedAt: string;
   summary: string;
-  totalIncome: number;
-  estimatedTax: number;
+  totalIncome: string;
+  estimatedTax: string;
   currency: string;
 }
 
 export interface ForecastResult {
   id: string;
   generatedAt: string;
-  months: { month: string; projected: number; currency: string }[];
+  months: { month: string; projected: string; currency: string }[];
   summary: string;
 }
 
