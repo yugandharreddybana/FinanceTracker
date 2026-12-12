@@ -1,9 +1,14 @@
 package com.financetracker.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.financetracker.config.MoneyJacksonConfig;
 import jakarta.persistence.*;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.*;
@@ -30,20 +35,31 @@ public class Loan {
 
     @DecimalMin(value = "0.01", message = "totalAmount must be positive")
     @DecimalMax(value = "999999999.99", message = "totalAmount exceeds maximum")
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal totalAmount;
 
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal remainingAmount;
 
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal monthlyEMI;
 
     // Phase5.0007: bounded interest rate (0–100% APR) — protects amortisation
     // from negative rates (which divide by ((1+r)^n - 1) = 0 → NaN/infinite loop).
     @DecimalMin(value = "0.0", message = "interestRate cannot be negative")
     @DecimalMax(value = "100.0", message = "interestRate cannot exceed 100%")
-    @Column(precision = 5, scale = 2)
+    @JsonSerialize(using = MoneyJacksonConfig.RateSerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.RateDeserializer.class)
+    @Column(precision = 9, scale = 6)
     private BigDecimal interestRate;
 
     // Phase5.0007: tenure 1–50 years — n=0 would crash the EMI formula.
@@ -58,6 +74,7 @@ public class Loan {
     @Column(length = 10)
     private String currency;
 
+    @Valid
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private List<LoanPayment> payments;
@@ -78,8 +95,17 @@ public class Loan {
         // FLAW #5 FIX: All monetary values use BigDecimal — Double causes IEEE 754
         // floating-point drift on amortization schedules (e.g. 300 payments on a 25yr mortgage).
         // RoundingMode.HALF_EVEN (banker's rounding) must be used on all division operations.
+        @Digits(integer = 14, fraction = 4)
+        @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+        @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
         private BigDecimal amount;
+        @Digits(integer = 14, fraction = 4)
+        @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+        @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
         private BigDecimal principal;
+        @Digits(integer = 14, fraction = 4)
+        @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+        @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
         private BigDecimal interest;
     }
 }

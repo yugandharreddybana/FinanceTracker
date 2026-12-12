@@ -2,7 +2,11 @@ package com.financetracker.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.financetracker.config.MoneyJacksonConfig;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Digits;
 import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -29,14 +33,20 @@ public class Budget {
     private String category;
     private String emoji;
 
-    @Column(name = "budget_limit", precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(name = "budget_limit", precision = 18, scale = 4)
     @JsonProperty("limit")
     private BigDecimal limit;
 
     // FLAW #4 + Phase5.0001 FIX: 'spent' is READ-ONLY — computed server-side via
     // TransactionService.applyBudgetDelta(). Jackson cannot deserialize this
     // field (READ_ONLY) and the only Java setter is package-private below.
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Setter(AccessLevel.PACKAGE)
     private BigDecimal spent;
@@ -44,10 +54,16 @@ public class Budget {
     private String color;
     private Boolean rolloverEnabled;
 
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal rolloverAmount;
 
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal perTransactionLimit;
 
     private String dueDate;

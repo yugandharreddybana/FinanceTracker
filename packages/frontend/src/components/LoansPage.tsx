@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency, formatAxisMoney, sanitizeFinanceText } from '../lib/utils';
+import { chartCoordinate, cmpMoney, money, moneyText, MONEY_ZERO, subMoney, sumMoney } from '../lib/money';
 import { motion, AnimatePresence } from 'motion/react';
 import { Home, Car, Calculator, Calendar, Percent, CreditCard, Plus, X, Pencil, Trash2 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -11,7 +12,7 @@ const COLORS: Record<string, string> = { home: 'from-blue-500 to-indigo-600', ca
 
 const DEFAULT_LOAN: Partial<Loan> = {
   category: 'personal',
-  interestRate: 8,
+  interestRate: '8.000000',
   tenureYears: 5,
   color: '#6366f1',
 };
@@ -24,16 +25,22 @@ export function LoansPage() {
 
   const primaryCurrency = loans[0]?.currency || prefCurrency;
 
-  const totalDebt = loans.reduce((s, l) => s + l.remainingAmount, 0);
-  const totalEMI = loans.reduce((s, l) => s + l.monthlyEMI, 0);
-  const paid = loans.reduce((s, l) => s + (l.totalAmount - l.remainingAmount), 0);
+  const totalDebt = sumMoney(loans.map(l => l.remainingAmount || MONEY_ZERO));
+  const totalEMI = sumMoney(loans.map(l => l.monthlyEMI || MONEY_ZERO));
+  const paid = sumMoney(loans.map(l => subMoney(l.totalAmount || MONEY_ZERO, l.remainingAmount || MONEY_ZERO)));
 
-  const chartData = loans.map(l => ({
-    name: l.name.replace(/^.+? /, ''),
-    remaining: l.remainingAmount,
-    paid: l.totalAmount - l.remainingAmount,
-    currency: l.currency || prefCurrency,
-  }));
+  const chartData = loans.map(l => {
+    const paidExact = subMoney(l.totalAmount || MONEY_ZERO, l.remainingAmount || MONEY_ZERO);
+    const remainingExact = l.remainingAmount || MONEY_ZERO;
+    return {
+      name: l.name.replace(/^.+? /, ''),
+      remainingExact,
+      paidExact,
+      remaining: chartCoordinate(remainingExact),
+      paid: chartCoordinate(paidExact),
+      currency: l.currency || prefCurrency,
+    };
+  });
 
   const modalOpen = isAddOpen || editing !== null;
   const closeModal = () => { setIsAddOpen(false); setEditing(null); };
@@ -41,14 +48,14 @@ export function LoansPage() {
   const submitLoan = (formData: FormData) => {
     const name = sanitizeFinanceText(formData.get('name'));
     const category = String(formData.get('category') || 'personal');
-    const totalAmount = Number(formData.get('totalAmount')) || 0;
+    const totalAmount = moneyText(formData.get('totalAmount'));
     const remStr = formData.get('remainingAmount');
     const remainingAmount =
       remStr !== null && String(remStr).trim() !== ''
-        ? Number(remStr)
+        ? moneyText(remStr)
         : totalAmount;
-    const monthlyEMI = Number(formData.get('monthlyEMI')) || 0;
-    const interestRate = Number(formData.get('interestRate')) || 0;
+    const monthlyEMI = moneyText(formData.get('monthlyEMI'));
+    const interestRate = moneyText(formData.get('interestRate'), 6);
     const tenureYears = Number(formData.get('tenureYears')) || 1;
     const startDate = String(formData.get('startDate') || new Date().toISOString().slice(0, 10));
     const endDate = String(formData.get('endDate') || new Date().toISOString().slice(0, 10));
@@ -122,9 +129,9 @@ export function LoansPage() {
         <ResponsiveContainer width="100%" height={250}>
           <BarChart data={chartData} layout="vertical">
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-            <XAxis type="number" stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => formatAxisMoney(Number(v), primaryCurrency)} />
+            <XAxis type="number" stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => formatAxisMoney(moneyText(v), primaryCurrency)} />
             <YAxis type="category" dataKey="name" stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} width={90} />
-            <Tooltip formatter={(v) => formatCurrency(Number(v), primaryCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} />
+            <Tooltip formatter={(v) => formatCurrency(moneyText(v), primaryCurrency)} contentStyle={{ background: 'rgba(15,23,42,0.9)', border: 'none', borderRadius: 12 }} itemStyle={{ color: '#fff' }} />
             <Bar dataKey="paid" stackId="a" fill="#10B981" radius={[0, 0, 0, 0]} name="Paid" />
             <Bar dataKey="remaining" stackId="a" fill="#EF4444" radius={[0, 4, 4, 0]} name="Remaining" />
           </BarChart>
@@ -135,8 +142,12 @@ export function LoansPage() {
         {loans.map((loan, i) => {
           const Icon = ICONS[loan.category] || Calculator;
           const gradient = COLORS[loan.category] || 'from-slate-500 to-slate-600';
-          const progress = loan.totalAmount > 0 ? ((loan.totalAmount - loan.remainingAmount) / loan.totalAmount) * 100 : 0;
-          const monthsLeft = loan.monthlyEMI > 0 ? Math.ceil(loan.remainingAmount / loan.monthlyEMI) : 0;
+          const progress = cmpMoney(loan.totalAmount || MONEY_ZERO, MONEY_ZERO) > 0
+            ? money(subMoney(loan.totalAmount || MONEY_ZERO, loan.remainingAmount || MONEY_ZERO)).div(money(loan.totalAmount)).mul(100).toNumber()
+            : 0;
+          const monthsLeft = cmpMoney(loan.monthlyEMI || MONEY_ZERO, MONEY_ZERO) > 0
+            ? money(loan.remainingAmount || MONEY_ZERO).div(money(loan.monthlyEMI)).ceil().toNumber()
+            : 0;
           const lc = loan.currency || prefCurrency;
 
           return (

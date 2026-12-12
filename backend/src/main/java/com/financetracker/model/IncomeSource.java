@@ -1,6 +1,9 @@
 package com.financetracker.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.financetracker.config.MoneyJacksonConfig;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.*;
@@ -27,7 +30,10 @@ public class IncomeSource {
 
     @NotNull(message = "Amount is required")
     @DecimalMin(value = "0.01", message = "Amount must be greater than zero")
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal amount;
 
     // ISSUE #20 FIX: Typed as LocalDate for correct period-based projections

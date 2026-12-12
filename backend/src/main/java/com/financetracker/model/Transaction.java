@@ -2,7 +2,11 @@ package com.financetracker.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.financetracker.config.MoneyJacksonConfig;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Digits;
 import lombok.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -56,7 +60,10 @@ public class Transaction {
 
     private String merchant;
 
-    @Column(precision = 15, scale = 2)
+    @Digits(integer = 14, fraction = 4)
+    @JsonSerialize(using = MoneyJacksonConfig.MoneySerializer.class)
+    @JsonDeserialize(using = MoneyJacksonConfig.MoneyDeserializer.class)
+    @Column(precision = 18, scale = 4)
     private BigDecimal amount;
 
     private String category;

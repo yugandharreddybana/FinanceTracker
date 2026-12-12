@@ -3,11 +3,13 @@ import { AnimatePresence } from 'motion/react';
 import { motion } from 'motion/react';
 import { Share2, Download, Sparkles, TrendingUp, Award, Zap, TrendingDown, AlertCircle } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { formatCurrency } from '../lib/utils';
+import { absMoney, addMoney, cmpMoney, money, MONEY_ZERO, ratio, subMoney, sumMoney } from '../lib/money';
 
 export const MonthlyReview: React.FC = () => {
   const [copiedNotice, setCopiedNotice] = useState(false);
 
-  const handleShare = (review: any, fmt: (n: number) => string) => {
+  const handleShare = (review: { monthName: string; savingsRate: number; income: string; expenses: string }, fmt: (n: string) => string) => {
     const text = `My ${review.monthName} Financial Review\nSavings Rate: ${review.savingsRate}%\nIncome: ${fmt(review.income)}\nExpenses: ${fmt(review.expenses)}`;
     if (navigator.share) {
       navigator.share({ title: `${review.monthName} Financial Review`, text });
@@ -40,45 +42,48 @@ export const MonthlyReview: React.FC = () => {
       return d.getMonth() === prevMonth && d.getFullYear() === prevYear;
     });
 
-    const income = thisMonthTxns.filter(t => t.type === 'income').reduce((s, t) => s + Math.abs(t.amount), 0);
-    const expenses = thisMonthTxns.filter(t => t.type === 'expense').reduce((s, t) => s + Math.abs(t.amount), 0);
-    const prevIncome = prevMonthTxns.filter(t => t.type === 'income').reduce((s, t) => s + Math.abs(t.amount), 0);
-    const prevExpenses = prevMonthTxns.filter(t => t.type === 'expense').reduce((s, t) => s + Math.abs(t.amount), 0);
+    const income = sumMoney(thisMonthTxns.filter(t => t.type === 'income').map(t => absMoney(t.amount || MONEY_ZERO)));
+    const expenses = sumMoney(thisMonthTxns.filter(t => t.type === 'expense').map(t => absMoney(t.amount || MONEY_ZERO)));
+    const prevIncome = sumMoney(prevMonthTxns.filter(t => t.type === 'income').map(t => absMoney(t.amount || MONEY_ZERO)));
+    const prevExpenses = sumMoney(prevMonthTxns.filter(t => t.type === 'expense').map(t => absMoney(t.amount || MONEY_ZERO)));
 
-    const saved = income - expenses;
-    const prevSaved = prevIncome - prevExpenses;
-    const savingsRate = income > 0 ? Math.round((saved / income) * 100) : 0;
-    const prevSavingsRate = prevIncome > 0 ? Math.round((prevSaved / prevIncome) * 100) : 0;
-    const extraSaved = saved - prevSaved;
+    const saved = subMoney(income, expenses);
+    const prevSaved = subMoney(prevIncome, prevExpenses);
+    const savingsRate = cmpMoney(income, MONEY_ZERO) > 0 ? Math.round(ratio(saved, income) * 100) : 0;
+    const prevSavingsRate = cmpMoney(prevIncome, MONEY_ZERO) > 0 ? Math.round(ratio(prevSaved, prevIncome) * 100) : 0;
+    const extraSaved = subMoney(saved, prevSaved);
 
-    const categorySpending: Record<string, number> = {};
+    const categorySpending: Record<string, string> = {};
     thisMonthTxns.filter(t => t.type === 'expense').forEach(t => {
       const cat = t.category || 'Other';
-      categorySpending[cat] = (categorySpending[cat] || 0) + Math.abs(t.amount);
+      categorySpending[cat] = addMoney(categorySpending[cat] || MONEY_ZERO, absMoney(t.amount || MONEY_ZERO));
     });
 
-    const topCategory = Object.entries(categorySpending).sort((a, b) => b[1] - a[1])[0];
-    const prevCategorySpending: Record<string, number> = {};
+    const topCategory = Object.entries(categorySpending).sort((a, b) => cmpMoney(b[1], a[1]))[0];
+    const prevCategorySpending: Record<string, string> = {};
     prevMonthTxns.filter(t => t.type === 'expense').forEach(t => {
       const cat = t.category || 'Other';
-      prevCategorySpending[cat] = (prevCategorySpending[cat] || 0) + Math.abs(t.amount);
+      prevCategorySpending[cat] = addMoney(prevCategorySpending[cat] || MONEY_ZERO, absMoney(t.amount || MONEY_ZERO));
     });
 
-    let biggestReduction = { category: '', amount: 0 };
+    let biggestReduction = { category: '', amount: MONEY_ZERO };
     Object.keys(prevCategorySpending).forEach(cat => {
-      const reduction = (prevCategorySpending[cat] || 0) - (categorySpending[cat] || 0);
-      if (reduction > biggestReduction.amount) {
+      const reduction = subMoney(prevCategorySpending[cat] || MONEY_ZERO, categorySpending[cat] || MONEY_ZERO);
+      if (cmpMoney(reduction, biggestReduction.amount) > 0) {
         biggestReduction = { category: cat, amount: reduction };
       }
     });
 
-    const activeGoals = savingsGoals.filter(g => g.current < g.target);
-    const topGoal = activeGoals.length > 0 
-      ? activeGoals.reduce((best, g) => (g.current / g.target > best.current / best.target) ? g : best, activeGoals[0])
+    const activeGoals = savingsGoals.filter(g => cmpMoney(g.current, g.target) < 0);
+    const goalRatio = (current: string, target: string) => cmpMoney(target, MONEY_ZERO) > 0 ? ratio(current, target) : 0;
+    const topGoal = activeGoals.length > 0
+      ? activeGoals.reduce((best, g) => goalRatio(g.current, g.target) > goalRatio(best.current, best.target) ? g : best, activeGoals[0])
       : null;
 
-    const totalBalance = accounts.reduce((s, a) => s + (a.type !== 'Credit' ? a.balance : -a.balance), 0);
-    const totalDebt = loans.reduce((s, l) => s + l.remainingAmount, 0);
+    const totalBalance = sumMoney(accounts.map((a) => (
+      a.type !== 'Credit' ? (a.balance || MONEY_ZERO) : money(a.balance || MONEY_ZERO).neg().toFixed(4)
+    )));
+    const totalDebt = sumMoney(loans.map(l => l.remainingAmount || MONEY_ZERO));
 
     let rating = 'Solid';
     if (savingsRate >= 40) rating = 'Legendary';
@@ -96,7 +101,7 @@ export const MonthlyReview: React.FC = () => {
     };
   }, [transactions, savingsGoals, accounts, loans]);
 
-  const fmt = (n: number) => n.toLocaleString(undefined, { style: 'currency', currency, maximumFractionDigits: 0 });
+  const fmt = (n: string) => formatCurrency(n, currency);
 
   const hasData = review.txnCount > 0;
 
@@ -169,15 +174,15 @@ export const MonthlyReview: React.FC = () => {
                 </span>
               </h1>
               <p className="text-2xl text-white/40 font-medium max-w-2xl mx-auto leading-relaxed">
-                {review.extraSaved > 0 ? (
+                {cmpMoney(review.extraSaved, MONEY_ZERO) > 0 ? (
                   <>You saved <span className="text-white font-bold">{fmt(review.extraSaved)}</span> more than last month</>
-                ) : review.saved > 0 ? (
+                ) : cmpMoney(review.saved, MONEY_ZERO) > 0 ? (
                   <>You saved <span className="text-white font-bold">{fmt(review.saved)}</span> this month</>
                 ) : (
-                  <>Your expenses exceeded income by <span className="text-negative font-bold">{fmt(Math.abs(review.saved))}</span></>
+                  <>Your expenses exceeded income by <span className="text-negative font-bold">{fmt(absMoney(review.saved))}</span></>
                 )}
                 {review.topGoal && (
-                  <>, putting you at <span className="text-positive font-bold">{Math.round((review.topGoal.current / review.topGoal.target) * 100)}%</span> of your {review.topGoal.name} goal</>
+                  <>, putting you at <span className="text-positive font-bold">{Math.round(ratio(review.topGoal.current, review.topGoal.target) * 100)}%</span> of your {review.topGoal.name} goal</>
                 )}.
               </p>
             </motion.div>
@@ -201,7 +206,7 @@ export const MonthlyReview: React.FC = () => {
                   {review.prevSavingsRate > 0 && (
                     <>, {review.savingsRate > review.prevSavingsRate ? 'up' : 'down'} from <span className="text-white/70">{review.prevSavingsRate}%</span> last month</>
                   )}.
-                  {review.biggestReduction.amount > 0 && (
+                  {cmpMoney(review.biggestReduction.amount, MONEY_ZERO) > 0 && (
                     <> Your biggest spending reduction was in <span className="text-positive font-bold">{review.biggestReduction.category}</span> ({fmt(review.biggestReduction.amount)} less).</>
                   )}
                 </p>
@@ -260,7 +265,7 @@ export const MonthlyReview: React.FC = () => {
                 <div className="text-center relative z-10">
                   <p className="text-7xl font-bold font-mono mb-4">{fmt(review.totalBalance)}</p>
                   <p className="text-sm font-bold text-accent uppercase tracking-[0.3em]">Total Balance</p>
-                  {review.totalDebt > 0 && (
+                  {cmpMoney(review.totalDebt, MONEY_ZERO) > 0 && (
                     <p className="mt-4 text-sm text-white/40">Outstanding Debt: <span className="text-negative">{fmt(review.totalDebt)}</span></p>
                   )}
                 </div>
@@ -281,7 +286,7 @@ export const MonthlyReview: React.FC = () => {
                 {review.activeGoals.length > 0 ? (
                   <div className="space-y-6">
                     {review.activeGoals.slice(0, 3).map(goal => {
-                      const pct = Math.round((goal.current / goal.target) * 100);
+                      const pct = Math.round(ratio(goal.current, goal.target) * 100);
                       return (
                         <div key={goal.id} className="p-6 rounded-3xl bg-accent/5 border border-accent/20">
                           <div className="flex justify-between items-center mb-3">

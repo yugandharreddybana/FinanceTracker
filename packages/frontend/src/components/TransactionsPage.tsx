@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency, formatDate, cn, transactionCurrency } from '../lib/utils';
+import { absMoney, addMoney, cmpMoney, MONEY_ZERO } from '../lib/money';
 import { motion, AnimatePresence } from 'motion/react';
 import { SmartAddModal } from './SmartAddModal';
 import { useToast } from './Toast';
@@ -44,19 +45,19 @@ export function TransactionsPage() {
     result.sort((a, b) => {
       const mul = sortDir === 'desc' ? -1 : 1;
       if (sortBy === 'date') return mul * (new Date(a.date).getTime() - new Date(b.date).getTime());
-      return mul * (a.amount - b.amount);
+      return mul * cmpMoney(a.amount || MONEY_ZERO, b.amount || MONEY_ZERO);
     });
     return result;
   }, [transactions, search, filterType, filterCategory, sortBy, sortDir]);
 
   const totalsByCurrency = useMemo(() => {
-    const map = new Map<string, { income: number; expense: number }>();
+    const map = new Map<string, { income: string; expense: string }>();
     for (const t of filtered) {
       const key = transactionCurrency(t);
-      if (!map.has(key)) map.set(key, { income: 0, expense: 0 });
+      if (!map.has(key)) map.set(key, { income: MONEY_ZERO, expense: MONEY_ZERO });
       const b = map.get(key)!;
-      if (t.type === 'income') b.income += t.amount;
-      else b.expense += t.amount;
+      if (t.type === 'income') b.income = addMoney(b.income, absMoney(t.amount || MONEY_ZERO));
+      else b.expense = addMoney(b.expense, absMoney(t.amount || MONEY_ZERO));
     }
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [filtered]);
@@ -64,8 +65,8 @@ export function TransactionsPage() {
   const PRIMARY_STAT_CCY = ['INR', 'EUR'] as const;
 
   const ledgerIncomeExpense = useMemo(() => {
-    const inc: Record<string, number> = {};
-    const exp: Record<string, number> = {};
+    const inc: Record<string, string> = {};
+    const exp: Record<string, string> = {};
     for (const [c, v] of totalsByCurrency) {
       inc[c] = v.income;
       exp[c] = v.expense;
@@ -75,12 +76,12 @@ export function TransactionsPage() {
 
   const buildStatLines = (bucket: 'income' | 'expense') => {
     const src = bucket === 'income' ? ledgerIncomeExpense.inc : ledgerIncomeExpense.exp;
-    const lines: { code: string; amount: number }[] = [];
+    const lines: { code: string; amount: string }[] = [];
     for (const code of PRIMARY_STAT_CCY) {
-      lines.push({ code, amount: src[code] ?? 0 });
+      lines.push({ code, amount: src[code] ?? MONEY_ZERO });
     }
     const rest = Object.keys(src)
-      .filter((c) => !(PRIMARY_STAT_CCY as readonly string[]).includes(c) && (bucket === 'income' ? src[c]! > 0 : src[c]! > 0))
+      .filter((c) => !(PRIMARY_STAT_CCY as readonly string[]).includes(c) && cmpMoney(src[c] || MONEY_ZERO, MONEY_ZERO) > 0)
       .sort((a, b) => a.localeCompare(b));
     for (const code of rest) {
       lines.push({ code, amount: src[code]! });
