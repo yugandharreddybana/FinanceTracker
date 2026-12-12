@@ -13,6 +13,11 @@ class SsrfGuardTest {
     }
 
     @Test
+    void allowsAlphaVantageHttps() {
+        assertTrue(SsrfGuard.allow("https://www.alphavantage.co/query"));
+    }
+
+    @Test
     void rejectsHttp() {
         assertFalse(SsrfGuard.allow("http://integrate.api.nvidia.com/v1/models"));
     }

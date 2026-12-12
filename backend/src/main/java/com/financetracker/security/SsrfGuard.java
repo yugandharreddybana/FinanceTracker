@@ -13,11 +13,13 @@ import java.util.stream.Collectors;
 public final class SsrfGuard {
 
     private static final String NVIDIA_HOST = "integrate.api.nvidia.com";
+    private static final String ALPHA_VANTAGE_HOST = "www.alphavantage.co";
 
     private SsrfGuard() {}
 
     /**
-     * Returns true only for https URLs whose host is NVIDIA or listed in {@code SSRF_ALLOWLIST}.
+     * Returns true only for https URLs whose host is NVIDIA, Alpha Vantage,
+     * or listed in {@code SSRF_ALLOWLIST}.
      *
      * <p>ponytail: this sub-phase does not resolve DNS. Before Phase 2 fetchers, upgrade to
      * resolve the hostname and reject private / link-local / loopback ranges after lookup.
@@ -46,7 +48,7 @@ public final class SsrfGuard {
         if (isIpLiteral(host)) {
             return false;
         }
-        if (NVIDIA_HOST.equals(host)) {
+        if (NVIDIA_HOST.equals(host) || ALPHA_VANTAGE_HOST.equals(host)) {
             return true;
         }
         return allowlist().contains(host);
