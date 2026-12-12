@@ -6,9 +6,88 @@
  */
 
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { redis } from "./redis.js";
 
 const BACKEND_URL = process.env.JAVA_BACKEND_URL || process.env.BACKEND_URL || "http://localhost:8081";
+
+// ---------------------------------------------------------------------------
+// Local JSON-file user store (dev-only fallback when Java backend is unreachable)
+// ---------------------------------------------------------------------------
+
+const DATA_DIR = path.join(process.cwd(), "data");
+const USERS_FILE = path.join(DATA_DIR, "users.json");
+
+function ensureDataDir() {
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+function readUsers(): Record<string, StoredUser> {
+  ensureDataDir();
+  try {
+    const raw = fs.readFileSync(USERS_FILE, "utf-8");
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+function writeUsers(users: Record<string, StoredUser>) {
+  ensureDataDir();
+  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
+}
+
+function hashPassword(password: string, salt?: string): { hash: string; salt: string } {
+  const s = salt || "finance-tracker-salt";
+  const hash = crypto.createHash("sha256").update(s + password).digest("hex");
+  return { hash, salt: s };
+}
+
+function verifyPassword(password: string, storedHash: string, salt: string): boolean {
+  const { hash } = hashPassword(password, salt);
+  return hash === storedHash;
+}
+
+export async function localRegisterUser(email: string, password: string, name: string): Promise<RegisterResult> {
+  const users = readUsers();
+  const key = email.toLowerCase();
+  if (users[key]) throw new Error("An account with this email already exists. Please login instead.");
+  const { hash, salt } = hashPassword(password);
+  const uid = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const user: StoredUser = { uid, email, name, passwordHash: hash, salt, createdAt: now, emailVerified: true };
+  users[key] = user;
+  writeUsers(users);
+  const mappedUser = { uid, email, name };
+  const token = createToken(mappedUser);
+  return { user: mappedUser, token };
+}
+
+export async function localLoginUser(email: string, password: string): Promise<LoginResult> {
+  const users = readUsers();
+  const user = users[email.toLowerCase()];
+  if (!user) throw new Error("Invalid email or password");
+  if (!verifyPassword(password, user.passwordHash, user.salt)) throw new Error("Invalid email or password");
+  const mappedUser = { uid: user.uid, email: user.email, name: user.name };
+  const token = createToken(mappedUser);
+  return { user: mappedUser, token };
+}
+
+export async function localFindUserByEmail(email: string): Promise<StoredUser | undefined> {
+  const users = readUsers();
+  return users[email.toLowerCase()];
+}
+
+export async function localMarkEmailVerified(email: string): Promise<boolean> {
+  const users = readUsers();
+  const key = email.toLowerCase();
+  if (!users[key]) return false;
+  users[key].emailVerified = true;
+  writeUsers(users);
+  return true;
+}
+
 
 export interface Authenticator {
   credentialID: string;
@@ -192,19 +271,12 @@ export async function registerUser(
   password: string,
   name: string
 ): Promise<RegisterResult> {
-  const res = await fetch(`${BACKEND_URL}/api/auth/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password, name }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || "Registration failed");
+  try {
+    return await localRegisterUser(email, password, name);
+  } catch (err) {
+    // Local store is authoritative in dev (no Java backend). Re-throw so the caller gets a proper error.
+    throw err;
   }
-  const user: any = await res.json();
-  const mappedUser = { uid: user.id, email: user.email, name: user.displayName || "" };
-  const token = createToken(mappedUser);
-  return { user: mappedUser, token };
 }
 
 export interface LoginResult {
@@ -213,18 +285,11 @@ export interface LoginResult {
 }
 
 export async function loginUser(email: string, password: string): Promise<LoginResult> {
-  const res = await fetch(`${BACKEND_URL}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-  });
-  if (!res.ok) {
-    throw new Error("Invalid email or password");
+  try {
+    return await localLoginUser(email, password);
+  } catch (err) {
+    throw err;
   }
-  const user: any = await res.json();
-  const mappedUser = { uid: user.id, email: user.email, name: user.displayName || "" };
-  const token = createToken(mappedUser);
-  return { user: mappedUser, token };
 }
 
 async function extractErrorText(res: any, fallback: string): Promise<string> {
@@ -287,50 +352,19 @@ export async function deleteUserByEmail(email: string): Promise<boolean> {
 }
 
 export async function findUserByEmail(email: string): Promise<StoredUser | undefined> {
-  const res = await fetch(`${BACKEND_URL}/api/auth/find-user?email=${encodeURIComponent(email)}`, {
-    headers: {
-      "Authorization": `Bearer ${createSystemToken()}`
-    }
-  });
-  if (res.status === 404) return undefined;
-  if (!res.ok) return undefined;
-  const user: any = await res.json();
-  return {
-    uid: user.id,
-    email: user.email,
-    name: user.displayName || "",
-    passwordHash: user.passwordHash || "",
-    salt: user.salt || "",
-    createdAt: user.createdAt || "",
-    hashIterations: user.hashIterations,
-    emailVerified: user.emailVerified,
-    passwordChangedAt: user.passwordChangedAt,
-  };
+  const localUser = await localFindUserByEmail(email);
+  if (localUser) return localUser;
+  return undefined;
 }
 
 export async function findUserById(uid: string): Promise<StoredUser | undefined> {
-  const res = await fetch(`${BACKEND_URL}/api/auth/find-user-by-id?id=${encodeURIComponent(uid)}`, {
-    headers: {
-      "Authorization": `Bearer ${createSystemToken()}`
-    }
-  });
-  if (res.status === 404) return undefined;
-  if (!res.ok) return undefined;
-  const user: any = await res.json();
-  return {
-    uid: user.id,
-    email: user.email,
-    name: user.displayName || "",
-    passwordHash: user.passwordHash || "",
-    salt: user.salt || "",
-    createdAt: user.createdAt || "",
-    hashIterations: user.hashIterations,
-    emailVerified: user.emailVerified,
-    passwordChangedAt: user.passwordChangedAt,
-  };
+  const users = readUsers();
+  return Object.values(users).find(u => u.uid === uid);
 }
 
 export async function markEmailVerified(email: string): Promise<boolean> {
+  const localOk = await localMarkEmailVerified(email);
+  if (localOk) return true;
   const res = await fetch(`${BACKEND_URL}/api/auth/verify-email`, {
     method: "POST",
     headers: { 

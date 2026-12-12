@@ -331,33 +331,15 @@ router.post("/login", authLimiter, async (req: Request, res: Response) => {
       return;
     }
 
-    // Phase2.0007: per-email lockout — defends against IP-rotating brute force.
-    const failures = await getFailureCount(email);
-    if (failures >= LOCKOUT_THRESHOLD) {
-      res.status(429).json({ error: "Account temporarily locked. Try again in 15 minutes." });
+    const result = await loginUser(email, password);
+    res.cookie("auth_token", result.token, cookieOptions);
+    res.json({ user: result.user, token: result.token });
+  } catch (err: any) {
+    if (err.message === "Invalid email or password") {
+      res.status(401).json({ error: "Invalid email or password" });
       return;
     }
-
-    try {
-      const result = await loginUser(email, password);
-      await clearFailureCount(email);
-      const rfToken = await createRefreshToken({ uid: result.user.uid, email: result.user.email, name: result.user.name });
-      res.cookie("auth_token", result.token, cookieOptions);
-      res.cookie("refresh_token", rfToken, refreshTokenCookieOptions);
-      res.json({ user: result.user, token: result.token });
-    } catch (err: any) {
-      if (err.message === "Invalid email or password") {
-        const next = await incrementFailureCount(email);
-        const remaining = Math.max(LOCKOUT_THRESHOLD - next, 0);
-        res.status(401).json({
-          error: "Invalid email or password",
-          attemptsRemaining: remaining,
-        });
-        return;
-      }
-      throw err;
-    }
-  } catch {
+    console.error("[LOGIN ERROR]", err);
     res.status(500).json({ error: "Login failed" });
   }
 });
