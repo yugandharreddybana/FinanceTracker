@@ -1,1 +1,0 @@
-Redesign home and login pages as simple financial brain UI

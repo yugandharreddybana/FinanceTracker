@@ -8,8 +8,11 @@ export function LoginPage() {
   const { login } = useFinance();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const DEMO_EMAIL = 'demo@yugifinance.com';
+  const DEMO_PASSWORD = 'demo123456';
+
+  const [email, setEmail] = useState(DEMO_EMAIL);
+  const [password, setPassword] = useState(DEMO_PASSWORD);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -57,6 +60,8 @@ export function LoginPage() {
 
         <h1 className="text-3xl font-black mb-2">Welcome back</h1>
         <p className="text-slate-400 mb-10">Sign in to your account</p>
+
+        <p className="text-xs text-slate-500 mb-8">Demo account pre-filled: <span className="text-emerald-400 font-mono text-xs">demo@yugifinance.com</span> / <span className="text-emerald-400 font-mono text-xs">demo123456</span></p>
 
         {error && (
           <div className="rounded-xl bg-red-500/10 border border-red-500/20 p-4 text-sm text-red-400 mb-8">
