@@ -36,16 +36,16 @@ class AdminAccountTierSeederTest {
     }
 
     @Test
-    void applyTierIfPresent_setsDemoToFree() {
-        user.setPlanTier(PlanTier.ENTERPRISE);
+    void applyTierIfPresent_setsDemoToEnterprise() {
+        user.setPlanTier(PlanTier.FREE);
         when(userRepository.findByEmailIgnoreCase("demo@yugifinance.com")).thenReturn(Optional.of(user));
 
-        seeder.applyTierIfPresent("demo@yugifinance.com", PlanTier.FREE);
+        seeder.applyTierIfPresent("demo@yugifinance.com", PlanTier.ENTERPRISE);
 
         ArgumentCaptor<AppUser> captor = ArgumentCaptor.forClass(AppUser.class);
         verify(userRepository).save(captor.capture());
         AppUser saved = captor.getValue();
-        assertEquals(PlanTier.FREE, saved.getPlanTier());
+        assertEquals(PlanTier.ENTERPRISE, saved.getPlanTier());
         assertTrue(saved.getEmailVerified());
         assertEquals("admin", saved.getSubscriptionStatus());
     }

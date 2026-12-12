@@ -8,7 +8,4 @@ export const getCurrencySymbol = (code: string): string => {
   return found ? found.symbol : '₹';
 };
 
-export const formatCurrency = (amount: number, currency: string = 'INR'): string => {
-  const locale = currency === 'INR' ? 'en-IN' : (currency === 'EUR' ? 'de-DE' : undefined);
-  return amount.toLocaleString(locale, { style: 'currency', currency });
-};
+export { formatCurrency } from '../lib/utils';

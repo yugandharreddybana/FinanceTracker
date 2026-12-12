@@ -7,7 +7,8 @@ import {
   ArrowRight, Sparkles, Heart, X, AlertTriangle
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
-import { cn } from '../lib/utils';
+import { cn, formatCurrency } from '../lib/utils';
+import { cmpMoney, MONEY_ZERO, moneyText, ratio } from '../lib/money';
 import { getCurrencySymbol } from '../constants/currencies';
 
 export const FamilyPage: React.FC = () => {
@@ -31,8 +32,8 @@ export const FamilyPage: React.FC = () => {
 
   const currency = userProfile.preferences?.currency || 'INR';
   const jointAccounts = accounts.filter(a => a.isJoint);
-  const sharedGoalProgress = savingsGoals.length > 0 
-    ? Math.min(100, Math.round((savingsGoals[0].current / savingsGoals[0].target) * 100)) 
+  const sharedGoalProgress = savingsGoals.length > 0
+    ? Math.min(100, Math.round(ratio(savingsGoals[0].current, savingsGoals[0].target) * 100))
     : 0;
 
   const handleCreateJointAccount = () => {
@@ -41,7 +42,7 @@ export const FamilyPage: React.FC = () => {
       id: `joint-${Date.now()}`,
       name: jointAccountForm.name,
       bank: jointAccountForm.bank,
-      balance: Number(jointAccountForm.balance),
+      balance: moneyText(jointAccountForm.balance),
       type: 'Current',
       currency: jointAccountForm.currency || 'INR',
       color: '#8B5CF6',
@@ -421,7 +422,7 @@ export const FamilyPage: React.FC = () => {
                       <Users className="w-3 h-3 text-accent" />
                       <span className="text-xs font-bold">{acc.name}</span>
                     </div>
-                    <span className="text-xs font-mono font-bold text-accent">{acc.balance.toLocaleString(undefined, { style: 'currency', currency: acc.currency || currency })}</span>
+                    <span className="text-xs font-mono font-bold text-accent">{formatCurrency(acc.balance, acc.currency || currency)}</span>
                   </div>
                 )) : (
                   <p className="text-xs text-white/40 text-center py-4">No joint accounts yet</p>
@@ -450,11 +451,11 @@ export const FamilyPage: React.FC = () => {
                   <div key={b.id} className="space-y-2">
                     <div className="flex justify-between text-xs font-bold">
                       <span>{b.category}</span>
-                      <span className="text-white/40">{b.spent.toLocaleString(undefined, { style: 'currency', currency: b.currency || currency })} / {b.limit.toLocaleString(undefined, { style: 'currency', currency: b.currency || currency })}</span>
+                      <span className="text-white/40">{formatCurrency(b.spent, b.currency || currency)} / {formatCurrency(b.limit, b.currency || currency)}</span>
                     </div>
                     <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
                       <svg className="w-full h-full" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
-                        <rect x="0" y="0" width={(b.spent / b.limit) * 100} height="1" fill="var(--color-positive, #22D3A5)" />
+                        <rect x="0" y="0" width={cmpMoney(b.limit || MONEY_ZERO, MONEY_ZERO) > 0 ? ratio(b.spent, b.limit) * 100 : 0} height="1" fill="var(--color-positive, #22D3A5)" />
                       </svg>
                     </div>
                   </div>

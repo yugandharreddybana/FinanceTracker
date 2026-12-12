@@ -9,6 +9,7 @@ import { useFinance } from '../context/FinanceContext';
 import { aiService, TaxSuggestion } from '../services/aiService';
 import { currencyService } from '../services/currencyService';
 import { cn } from '../lib/utils';
+import { absMoney, cmpMoney, money, MONEY_ZERO, mulMoney, subMoney, sumMoney } from '../lib/money';
 import { TaxReport } from '../types';
 
 export const TaxEnginePage: React.FC = () => {
@@ -30,11 +31,13 @@ export const TaxEnginePage: React.FC = () => {
 
   const currentCurrency = userProfile.preferences.currency;
 
-  const totalIncome = transactions.filter(t => t.type === 'income' && t.currency === currentCurrency)
-    .reduce((s, t) => s + t.amount, 0);
-  const totalExpenses = transactions.filter(t => t.type === 'expense' && t.currency === currentCurrency)
-    .reduce((s, t) => s + Math.abs(t.amount), 0);
-  const estimatedTax = Math.round(totalIncome * 0.25);
+  const totalIncome = sumMoney(
+    transactions.filter(t => t.type === 'income' && t.currency === currentCurrency).map(t => t.amount || MONEY_ZERO)
+  );
+  const totalExpenses = sumMoney(
+    transactions.filter(t => t.type === 'expense' && t.currency === currentCurrency).map(t => absMoney(t.amount || MONEY_ZERO))
+  );
+  const estimatedTax = mulMoney(totalIncome, '0.2500');
 
   const exportTaxReport = () => {
     const taxSummary = {
@@ -63,26 +66,29 @@ export const TaxEnginePage: React.FC = () => {
     showNotice('Tax report downloaded successfully!');
   };
 
-  const income = transactions
-    .filter(t => t.type === 'income')
-    .reduce((sum, t) => sum + t.amount, 0);
+  const income = sumMoney(transactions.filter(t => t.type === 'income').map(t => t.amount || MONEY_ZERO));
 
-  const TAX_RATE = 0.20;
-  const BASIC_EXEMPTION = 50000;
-  const taxableIncome = Math.max(0, income - BASIC_EXEMPTION);
-  const estimatedTaxLiability = Math.round(taxableIncome * TAX_RATE);
+  const TAX_RATE = '0.2000';
+  const BASIC_EXEMPTION = '50000.0000';
+  const incomeAfterExemption = subMoney(income, BASIC_EXEMPTION);
+  const taxableIncome = cmpMoney(incomeAfterExemption, MONEY_ZERO) > 0 ? incomeAfterExemption : MONEY_ZERO;
+  const estimatedTaxLiability = mulMoney(taxableIncome, TAX_RATE);
 
-  const deductibleSpend = transactions
-    .filter(t => t.type === 'expense' && ['Housing', 'Health', 'Education'].includes(t.category || ''))
-    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
-  const potentialSavings = Math.round(deductibleSpend * 0.15);
+  const deductibleSpend = sumMoney(
+    transactions
+      .filter(t => t.type === 'expense' && ['Housing', 'Health', 'Education'].includes(t.category || ''))
+      .map(t => absMoney(t.amount || MONEY_ZERO))
+  );
+  const potentialSavings = mulMoney(deductibleSpend, '0.1500');
 
-  const effectiveRate = income > 0 ? ((estimatedTaxLiability / income) * 100).toFixed(1) : '0.0';
+  const effectiveRate = cmpMoney(income, MONEY_ZERO) > 0
+    ? money(estimatedTaxLiability).div(money(income)).mul(100).toDecimalPlaces(1).toFixed(1)
+    : '0.0';
 
   const breakdown = [
-    { label: 'Federal Income Tax', amount: Math.round(estimatedTaxLiability * 0.68), color: '#7C6EFA', percent: 68 },
-    { label: 'State Income Tax', amount: Math.round(estimatedTaxLiability * 0.22), color: '#22D3A5', percent: 22 },
-    { label: 'Social Security', amount: Math.round(estimatedTaxLiability * 0.10), color: '#F59E0B', percent: 10 },
+    { label: 'Federal Income Tax', amount: mulMoney(estimatedTaxLiability, '0.6800'), color: '#7C6EFA', percent: 68 },
+    { label: 'State Income Tax', amount: mulMoney(estimatedTaxLiability, '0.2200'), color: '#22D3A5', percent: 22 },
+    { label: 'Social Security', amount: mulMoney(estimatedTaxLiability, '0.1000'), color: '#F59E0B', percent: 10 },
   ];
   const analyzeTax = async () => {
     setIsLoading(true);
@@ -365,7 +371,7 @@ export const TaxEnginePage: React.FC = () => {
               <div>
                 <p className="text-xs font-bold text-white/80 mb-1">Upcoming Deadline</p>
                 <p className="text-xs text-white/40 leading-relaxed">
-                  The Q2 estimated tax payment deadline is June 15th. You have an estimated payment of {currencyService.formatCurrency(Math.round(estimatedTaxLiability / 4), currentCurrency)} due.
+                  The Q2 estimated tax payment deadline is June 15th. You have an estimated payment of {currencyService.formatCurrency(mulMoney(estimatedTaxLiability, '0.2500'), currentCurrency)} due.
                 </p>
               </div>
             </div>

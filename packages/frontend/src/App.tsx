@@ -33,7 +33,8 @@ import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { DemoModeBanner } from './components/DemoModeBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AnimatePresence, motion } from 'motion/react';
-import { cn, safeStorage } from './lib/utils';
+import { cn, formatCurrency, safeStorage } from './lib/utils';
+import { addMoney, cmpMoney, MONEY_ZERO, ratio, subMoney } from './lib/money';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { CommandPalette } from './components/CommandPalette';
 import { FinancePageLoadingShell, FinanceDataErrorBanner } from './components/PageStates';
@@ -177,16 +178,18 @@ function MainApp() {
 
     const budgetNotifications = budgets
       .map((budget) => {
-        const effectiveLimit = budget.limit + (budget.rolloverAmount || 0);
-        if (effectiveLimit <= 0) return null;
+        const effectiveLimit = addMoney(budget.limit, budget.rolloverAmount || MONEY_ZERO);
+        if (cmpMoney(effectiveLimit, MONEY_ZERO) <= 0) return null;
 
-        const progress = budget.spent / effectiveLimit;
+        const progress = ratio(budget.spent, effectiveLimit);
         if (progress < 0.85) return null;
 
-        const overBy = Math.max(0, budget.spent - effectiveLimit);
+        const overBy = cmpMoney(budget.spent, effectiveLimit) > 0
+          ? subMoney(budget.spent, effectiveLimit)
+          : MONEY_ZERO;
         const title = `Budget alert: ${budget.category}`;
         const message = progress >= 1
-          ? `${budget.category} is over budget by ${overBy.toLocaleString(undefined, { style: 'currency', currency: budget.currency || 'INR' })}.`
+          ? `${budget.category} is over budget by ${formatCurrency(overBy, budget.currency || 'INR')}.`
           : `${budget.category} has reached ${Math.round(progress * 100)}% of its budget.`;
 
         return {

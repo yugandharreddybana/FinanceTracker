@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency, cn, sanitizeFinanceText } from '../lib/utils';
+import { absMoney, cmpMoney, MONEY_ZERO, moneyText } from '../lib/money';
 import { motion, AnimatePresence } from 'motion/react';
 import { Wallet, CreditCard, TrendingUp, Building2, Plus, X, Pencil, Trash2 } from 'lucide-react';
 import type { BankAccount } from '../types';
@@ -19,22 +20,22 @@ export function BankAccountsPage() {
 
   const currencies = Object.keys(netWorthByCurrency || {});
   const displayCurrencies = currencies.filter(c =>
-    netWorthByCurrency[c].assets > 0 || netWorthByCurrency[c].liabilities > 0
+    cmpMoney(netWorthByCurrency[c].assets || MONEY_ZERO, MONEY_ZERO) > 0 || cmpMoney(netWorthByCurrency[c].liabilities || MONEY_ZERO, MONEY_ZERO) > 0
   );
   const finalCurrencies = displayCurrencies.length > 0 ? displayCurrencies : ['INR'];
 
   const stats = [
     {
       label: 'Total Balance',
-      values: finalCurrencies.map(c => formatCurrency(netWorthByCurrency[c]?.assets || 0, c)),
+      values: finalCurrencies.map(c => formatCurrency(netWorthByCurrency[c]?.assets || MONEY_ZERO, c)),
       gradient: 'from-emerald-500 to-teal-600',
       icon: Wallet
     },
     {
       label: 'Credit Outstanding',
-      values: finalCurrencies.some(c => (netWorthByCurrency[c]?.liabilities || 0) > 0)
-        ? finalCurrencies.map(c => (netWorthByCurrency[c]?.liabilities || 0) > 0 ? formatCurrency(netWorthByCurrency[c].liabilities, c) : null).filter(Boolean) as string[]
-        : [formatCurrency(0, 'INR')],
+      values: finalCurrencies.some(c => cmpMoney(netWorthByCurrency[c]?.liabilities || MONEY_ZERO, MONEY_ZERO) > 0)
+        ? finalCurrencies.map(c => cmpMoney(netWorthByCurrency[c]?.liabilities || MONEY_ZERO, MONEY_ZERO) > 0 ? formatCurrency(netWorthByCurrency[c].liabilities, c) : null).filter(Boolean) as string[]
+        : [formatCurrency(MONEY_ZERO, 'INR')],
       gradient: 'from-rose-500 to-pink-600',
       icon: CreditCard
     },
@@ -53,7 +54,7 @@ export function BankAccountsPage() {
     const name = sanitizeFinanceText(formData.get('name'));
     const bank = sanitizeFinanceText(formData.get('bank')) || 'Other Bank';
     const type = String(formData.get('type') || 'Savings') as BankAccount['type'];
-    const balance = Number(formData.get('balance')) || 0;
+    const balance = moneyText(formData.get('balance'));
     const currency = sanitizeFinanceText(formData.get('currency')) || 'INR';
 
     if (editing) {
@@ -173,7 +174,7 @@ export function BankAccountsPage() {
               <p className="font-bold text-slate-800 text-lg">{acc.name}</p>
               <p className="text-sm text-slate-400 mt-0.5">{acc.bank}</p>
               <p className={cn('text-3xl font-black mt-4', isCredit ? 'text-rose-500' : 'text-slate-900')}>
-                {isCredit && '-'}{formatCurrency(Math.abs(acc.balance), acc.currency)}
+                {isCredit && '-'}{formatCurrency(absMoney(acc.balance || MONEY_ZERO), acc.currency || 'INR')}
               </p>
             </motion.div>
           );
@@ -227,7 +228,7 @@ export function BankAccountsPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-slate-700 mb-1.5">Balance</label>
-                  <input type="number" name="balance" required defaultValue={editing?.balance ?? 0} placeholder="0" className="w-full rounded-2xl border-2 border-slate-100 bg-slate-50/50 px-4 py-3 text-sm font-medium focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-50 transition-all" />
+                  <input type="text" inputMode="decimal" name="balance" required defaultValue={editing?.balance ?? MONEY_ZERO} placeholder="0.0000" className="w-full rounded-2xl border-2 border-slate-100 bg-slate-50/50 px-4 py-3 text-sm font-medium focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-50 transition-all" />
                 </div>
                 <div className="flex gap-3 pt-4">
                   <button type="button" onClick={closeModal} className="flex-1 rounded-2xl border-2 border-slate-100 py-3 text-sm font-bold text-slate-500 hover:bg-slate-50 transition-all">Cancel</button>

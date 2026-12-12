@@ -3,17 +3,20 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useFinance } from '../context/FinanceContext';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line, AreaChart, Area } from 'recharts';
 import { TrendingUp, ArrowUpRight, Calendar, DollarSign, Briefcase, ChevronDown, Pencil, Trash2, Plus, X, Palette } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn, formatCurrency } from '../lib/utils';
 import { IncomeSource } from '../types';
 import DeleteModal from './DeleteModal';
 import { monthlyEquivalentIncome, nextPaydayLabel } from '../lib/financeHelpers';
+import { chartCoordinate, cmpMoney, moneyText, MONEY_ZERO, mulMoney, sumMoney } from '../lib/money';
 
-const CustomTooltip = ({ active, payload, currency }: any) => {
+const CustomTooltip = ({ active, payload, currency }: { active?: boolean; payload?: { value?: unknown; payload?: { exact?: string; source?: string; month?: string } }[]; currency?: string }) => {
   if (active && payload && payload.length) {
+    const exact = payload[0].payload?.exact;
+    const shown = typeof exact === 'string' ? exact : moneyText(payload[0].value);
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">{payload[0].payload.source || payload[0].payload.month}</p>
-        <p className="text-sm font-bold font-mono text-slate-900">{payload[0].value.toLocaleString(undefined, { style: 'currency', currency: currency || 'INR' })}</p>
+        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">{payload[0].payload?.source || payload[0].payload?.month}</p>
+        <p className="text-sm font-bold font-mono text-slate-900">{formatCurrency(shown, currency || 'INR')}</p>
       </div>
     );
   }
@@ -30,7 +33,7 @@ export const IncomeAnalyticsPage: React.FC = () => {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [newIncome, setNewIncome] = useState<Partial<IncomeSource>>({
     source: '',
-    amount: 0,
+    amount: '',
     frequency: 'Monthly',
     color: '#7C6EFA',
     currency: 'INR',
@@ -39,7 +42,7 @@ export const IncomeAnalyticsPage: React.FC = () => {
 
   const filteredIncome = incomeSources.filter(i => (i.currency || 'INR') === selectedCurrency);
   const totalMonthlyNormalized = useMemo(
-    () => filteredIncome.reduce((acc, curr) => acc + monthlyEquivalentIncome(curr.amount, curr.frequency), 0),
+    () => sumMoney(filteredIncome.map((curr) => monthlyEquivalentIncome(curr.amount, curr.frequency))),
     [filteredIncome]
   );
 
@@ -47,18 +50,20 @@ export const IncomeAnalyticsPage: React.FC = () => {
     const monthCount: Record<string, number> = { '6M': 6, '1Y': 12, 'All': 24 };
     const months = monthCount[incomeTrendPeriod] || 6;
     const now = new Date();
-    const result: { month: string; income: number }[] = [];
+    const result: { month: string; income: number; exact: string }[] = [];
     for (let i = months - 1; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const label = d.toLocaleDateString('en', { month: 'short', year: '2-digit' });
-      const income = transactions
-        .filter(t => t.type === 'income' && (t.currency || 'INR') === selectedCurrency)
-        .filter(t => {
-          const td = new Date(t.date);
-          return td.getFullYear() === d.getFullYear() && td.getMonth() === d.getMonth();
-        })
-        .reduce((s, t) => s + t.amount, 0);
-      result.push({ month: label, income });
+      const exact = sumMoney(
+        transactions
+          .filter(t => t.type === 'income' && (t.currency || 'INR') === selectedCurrency)
+          .filter(t => {
+            const td = new Date(t.date);
+            return td.getFullYear() === d.getFullYear() && td.getMonth() === d.getMonth();
+          })
+          .map(t => t.amount || MONEY_ZERO)
+      );
+      result.push({ month: label, income: chartCoordinate(exact), exact });
     }
     return result;
   }, [transactions, incomeTrendPeriod, selectedCurrency]);
@@ -66,22 +71,28 @@ export const IncomeAnalyticsPage: React.FC = () => {
   const handleUpdate = (e: React.FormEvent) => {
     e.preventDefault();
     if (editingIncome) {
-      updateIncomeSource(editingIncome.id, editingIncome);
+      updateIncomeSource(editingIncome.id, { ...editingIncome, amount: moneyText(editingIncome.amount) });
       setEditingIncome(null);
     }
   };
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newIncome.source && newIncome.amount) {
+    const amount = moneyText(newIncome.amount || MONEY_ZERO);
+    if (newIncome.source && cmpMoney(amount, MONEY_ZERO) > 0) {
       addIncomeSource({
-        ...newIncome as IncomeSource,
-        id: `inc-${Date.now()}`
+        id: `inc-${Date.now()}`,
+        source: newIncome.source,
+        amount,
+        frequency: newIncome.frequency || 'Monthly',
+        color: newIncome.color || '#7C6EFA',
+        currency: newIncome.currency || 'INR',
+        lastReceivedDate: newIncome.lastReceivedDate || new Date().toISOString().split('T')[0],
       });
       setIsAdding(false);
       setNewIncome({
         source: '',
-        amount: 0,
+        amount: '',
         frequency: 'Monthly',
         color: '#7C6EFA',
         currency: 'INR',
@@ -143,7 +154,7 @@ export const IncomeAnalyticsPage: React.FC = () => {
             </div>
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={filteredIncome}>
+                <BarChart data={filteredIncome.map((entry) => ({ source: entry.source, color: entry.color, amount: chartCoordinate(entry.amount), exact: entry.amount }))}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
                   <XAxis 
                     dataKey="source" 
@@ -226,7 +237,7 @@ export const IncomeAnalyticsPage: React.FC = () => {
           <div className="rounded-3xl bg-white border border-slate-100 shadow-sm p-8 bg-accent/5 border-accent/20">
             <p className="text-[10px] font-mono text-slate-500 uppercase tracking-widest mb-2">Total Monthly Income</p>
             <p className="text-xs text-slate-500 mb-2">Normalized to monthly from each source&apos;s frequency.</p>
-            <h4 className="text-4xl font-bold font-mono tracking-tighter mb-4 text-slate-900">{totalMonthlyNormalized.toLocaleString(undefined, { style: 'currency', currency: selectedCurrency })}</h4>
+            <h4 className="text-4xl font-bold font-mono tracking-tighter mb-4 text-slate-900">{formatCurrency(totalMonthlyNormalized, selectedCurrency)}</h4>
             <div className="flex items-center gap-1 text-slate-400 text-xs font-bold font-mono">
               <Calendar className="w-4 h-4" />
               <span>Current Period</span>
@@ -246,7 +257,7 @@ export const IncomeAnalyticsPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="flex items-center gap-4">
-                    <span className="font-mono font-bold text-sm">{source.amount.toLocaleString(undefined, { style: 'currency', currency: selectedCurrency })}</span>
+                    <span className="font-mono font-bold text-sm">{formatCurrency(source.amount, selectedCurrency)}</span>
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-all">
                       <button 
                         aria-label="Edit income source"
@@ -279,7 +290,7 @@ export const IncomeAnalyticsPage: React.FC = () => {
           <div>
             <p className="text-[10px] font-mono text-slate-500 uppercase tracking-widest mb-1">Illustrative tax (20%)</p>
             <p className="text-[11px] text-slate-400 mb-1">Not tax advice.</p>
-            <h4 className="text-xl font-bold font-mono text-rose-600">{(totalMonthlyNormalized * 0.2).toLocaleString(undefined, { style: 'currency', currency: selectedCurrency })}</h4>
+            <h4 className="text-xl font-bold font-mono text-rose-600">{formatCurrency(mulMoney(totalMonthlyNormalized, '0.2000'), selectedCurrency)}</h4>
           </div>
         </div>
         <div className="rounded-3xl bg-white border border-slate-100 shadow-sm p-6 flex items-center gap-4">
@@ -288,7 +299,7 @@ export const IncomeAnalyticsPage: React.FC = () => {
           </div>
           <div>
             <p className="text-[10px] font-mono text-slate-500 uppercase tracking-widest mb-1">Illustrative take-home (80%)</p>
-            <h4 className="text-xl font-bold font-mono text-emerald-700">{(totalMonthlyNormalized * 0.8).toLocaleString(undefined, { style: 'currency', currency: selectedCurrency })}</h4>
+            <h4 className="text-xl font-bold font-mono text-emerald-700">{formatCurrency(mulMoney(totalMonthlyNormalized, '0.8000'), selectedCurrency)}</h4>
           </div>
         </div>
         <div className="rounded-3xl bg-white border border-slate-100 shadow-sm p-6 flex items-center gap-4">
@@ -367,7 +378,7 @@ export const IncomeAnalyticsPage: React.FC = () => {
                       step="0.01"
                       required
                       value={newIncome.amount || ''}
-                      onChange={(e) => setNewIncome({ ...newIncome, amount: Number(e.target.value) })}
+                      onChange={(e) => setNewIncome({ ...newIncome, amount: e.target.value })}
                       placeholder="0.00"
                       className="w-full bg-white/5 border border-white/10 rounded-xl py-4 px-6 text-xl font-bold font-mono outline-none focus:border-accent/50 transition-all"
                     />
@@ -492,7 +503,7 @@ export const IncomeAnalyticsPage: React.FC = () => {
                       title="Amount"
                       placeholder="0.00"
                       value={editingIncome.amount}
-                      onChange={(e) => setEditingIncome({ ...editingIncome, amount: Number(e.target.value) })}
+                      onChange={(e) => setEditingIncome({ ...editingIncome, amount: e.target.value })}
                       className="w-full bg-white/5 border border-white/10 rounded-xl py-4 px-6 text-xl font-bold font-mono outline-none focus:border-accent/50 transition-all"
                     />
                   </div>

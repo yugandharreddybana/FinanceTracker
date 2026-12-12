@@ -17,7 +17,8 @@ import {
   FamilyAccount, 
   CarbonEntry, 
   TaxReport, 
-  ForecastResult 
+  ForecastResult,
+  CurrencyMoneyTotals,
 } from '../types';
 import { financeApi, familyApi, auditApi, authApi, MIDDLEWARE_BASE } from '../services/api';
 import {
@@ -30,6 +31,7 @@ import {
 } from '../lib/utils';
 import { resolveDemoAiTag } from '../lib/demoAccounts';
 import { currencyService } from '../services/currencyService';
+import { absMoney, addMoney, chartCoordinate, cmpMoney, money, moneyText, MONEY_ZERO, mulMoney, subMoney, sumMoney } from '../lib/money';
 
 interface FinanceContextType {
   transactions: Transaction[];
@@ -50,17 +52,19 @@ interface FinanceContextType {
   authReady: boolean;
   updateUserProfile: (updates: Partial<UserProfile>) => void;
   login: (email: string, password: string) => Promise<boolean>;
+  loginDemo: () => Promise<boolean>;
+  signup: (name: string, email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
   clearDataForNewUser: (email?: string) => void;
   refreshData: () => Promise<void>;
-  spendingDataByCurrency: Record<string, { name: string; value: number; color: string }[]>;
+  spendingDataByCurrency: Record<string, { name: string; value: number; exact: string; color: string }[]>;
   createFamily: (name: string) => void;
   joinFamily: (familyId: string) => void;
   deleteFamily: () => void;
   addFamilyMember: (name: string, role: string) => void;
   removeFamilyMember: (uid: string) => void;
   addLog: (action: string, details: string, entityType: string, entityId: string) => void;
-  transferToSavings: (amount: number, goalId: string, accountId: string) => void;
+  transferToSavings: (amount: string, goalId: string, accountId: string) => void;
   categorizeTransactions: () => Promise<void>;
   confirmCategory: (id: string, category: string) => void;
   suggestions: Record<string, { category: string; confidence: number }[]>;
@@ -68,14 +72,7 @@ interface FinanceContextType {
   isAddTransactionModalOpen: boolean;
   setIsAddTransactionModalOpen: (isOpen: boolean) => void;
   isOffline: boolean;
-  netWorthByCurrency: Record<string, {
-    total: number;
-    assets: number;
-    liabilities: number;
-    income: number;
-    expenses: number;
-    change: number;
-  }>;
+  netWorthByCurrency: Record<string, CurrencyMoneyTotals>;
   monthlyTrends: { month: string; [key: string]: number | string }[];
   healthMetricsByCurrency: Record<string, {
     savingsRate: number;
@@ -136,10 +133,10 @@ interface FinanceContextType {
   // Forecasts
   forecasts: ForecastResult[];
   addForecast: (forecast: ForecastResult) => void;
-  getTotalBalance: () => number;
-  getMonthlyIncome: () => number;
-  getMonthlyExpenses: () => number;
-  getNetWorth: () => number;
+  getTotalBalance: () => string;
+  getMonthlyIncome: () => string;
+  getMonthlyExpenses: () => string;
+  getNetWorth: () => string;
 }
 
 const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
@@ -157,7 +154,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 const normalizeIncomeSource = (income: Partial<IncomeSource> & { date?: string }): IncomeSource => ({
   id: income.id || crypto.randomUUID(),
   source: income.source || '',
-  amount: income.amount || 0,
+  amount: moneyText(income.amount),
   lastReceivedDate: income.lastReceivedDate || income.date || new Date().toISOString().split('T')[0],
   nextPaymentDate: income.nextPaymentDate,
   frequency: income.frequency || 'Monthly',
@@ -360,8 +357,8 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const getTotalBalance = useCallback(() => {
     return accounts.reduce((sum, account) => {
-      return account.type === 'Credit' ? sum : sum + account.balance;
-    }, 0);
+      return account.type === 'Credit' ? sum : addMoney(sum, account.balance || MONEY_ZERO);
+    }, MONEY_ZERO);
   }, [accounts]);
 
   const getMonthlyIncome = useCallback(() => {
@@ -370,9 +367,8 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       if (transaction.type !== 'income' || !transaction.date.startsWith(currentMonth)) {
         return sum;
       }
-
-      return sum + transaction.amount;
-    }, 0);
+      return addMoney(sum, transaction.amount || MONEY_ZERO);
+    }, MONEY_ZERO);
   }, [transactions]);
 
   const getMonthlyExpenses = useCallback(() => {
@@ -381,38 +377,37 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       if (transaction.type !== 'expense' || !transaction.date.startsWith(currentMonth)) {
         return sum;
       }
-
-      return sum + transaction.amount;
-    }, 0);
+      return addMoney(sum, absMoney(transaction.amount || MONEY_ZERO));
+    }, MONEY_ZERO);
   }, [transactions]);
 
   const getNetWorth = useCallback(() => {
     const pref = userProfile.preferences?.currency || 'INR';
-    const buckets: Record<string, number> = {};
+    const buckets: Record<string, string> = {};
+    const addBucket = (currency: string, delta: string) => {
+      buckets[currency] = addMoney(buckets[currency] || MONEY_ZERO, delta);
+    };
 
     accounts.forEach((account) => {
       const c = account.currency || 'INR';
-      buckets[c] = buckets[c] ?? 0;
       if (account.type !== 'Credit') {
-        buckets[c] += account.balance;
+        addBucket(c, account.balance || MONEY_ZERO);
       } else {
-        buckets[c] -= Math.abs(account.balance);
+        addBucket(c, money(absMoney(account.balance || MONEY_ZERO)).neg().toFixed(4));
       }
     });
 
     loans.forEach((loan) => {
-      const c = loan.currency || 'INR';
-      buckets[c] = (buckets[c] ?? 0) - loan.remainingAmount;
+      addBucket(loan.currency || 'INR', money(loan.remainingAmount || MONEY_ZERO).neg().toFixed(4));
     });
 
     investments.forEach((inv) => {
-      const c = inv.currency || 'INR';
-      buckets[c] = (buckets[c] ?? 0) + inv.quantity * inv.currentPrice;
+      addBucket(inv.currency || 'INR', mulMoney(inv.quantity || MONEY_ZERO, inv.currentPrice || MONEY_ZERO));
     });
 
     return Object.entries(buckets).reduce(
-      (sum, [ccy, value]) => sum + currencyService.convert(value, ccy, pref),
-      0
+      (sum, [ccy, value]) => addMoney(sum, currencyService.convert(value, ccy, pref)),
+      MONEY_ZERO
     );
   }, [accounts, loans, investments, userProfile.preferences?.currency]);
 
@@ -663,6 +658,35 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
     return true;
   }, [setUserProfile]);
 
+  const loginDemo = useCallback(async () => {
+    const response = await authApi.demoLogin();
+    const sessionUser = response?.user;
+    const email = sessionUser?.email || 'demo@yugifinance.com';
+
+    setUserProfile((prev) => ({
+      ...prev,
+      name: sessionUser?.name || prev.name || 'Demo User',
+      email,
+    }));
+    setIsLoggedIn(true);
+
+    return true;
+  }, [setUserProfile]);
+
+  const signup = useCallback(async (name: string, email: string, password: string) => {
+    const response = await authApi.register(name, email, password);
+    const sessionUser = response?.user;
+
+    setUserProfile((prev) => ({
+      ...prev,
+      name: sessionUser?.name || name,
+      email: sessionUser?.email || email,
+    }));
+    setIsLoggedIn(true);
+
+    return true;
+  }, [setUserProfile]);
+
   const logout = useCallback(async () => {
     const email = userProfileRef.current.email;
 
@@ -814,8 +838,12 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [familyAccount, addLog, setFamilyAccount]);
 
+  const emptyTotals = (): CurrencyMoneyTotals => ({
+    total: MONEY_ZERO, assets: MONEY_ZERO, liabilities: MONEY_ZERO, income: MONEY_ZERO, expenses: MONEY_ZERO, change: 0,
+  });
+
   const netWorthByCurrency = React.useMemo(() => {
-    const result: Record<string, { total: number; assets: number; liabilities: number; income: number; expenses: number; change: number }> = {};
+    const result: Record<string, CurrencyMoneyTotals> = {};
     const allCurrencies = Array.from(new Set([
       ...accounts.map(a => a.currency || 'INR'),
       ...loans.map(l => l.currency || 'INR'),
@@ -824,34 +852,35 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
     ]));
 
     allCurrencies.forEach(c => {
-      result[c] = { total: 0, assets: 0, liabilities: 0, income: 0, expenses: 0, change: 0 };
+      result[c] = emptyTotals();
     });
 
     accounts.forEach(a => {
       const curr = a.currency || 'INR';
+      const balance = a.balance || MONEY_ZERO;
       if (a.type !== 'Credit') {
-        result[curr].assets += a.balance;
-        result[curr].total += a.balance;
+        result[curr].assets = addMoney(result[curr].assets, balance);
+        result[curr].total = addMoney(result[curr].total, balance);
       } else {
-        result[curr].liabilities += Math.abs(a.balance);
-        result[curr].total -= Math.abs(a.balance);
+        const owed = absMoney(balance);
+        result[curr].liabilities = addMoney(result[curr].liabilities, owed);
+        result[curr].total = subMoney(result[curr].total, owed);
       }
     });
 
     loans.forEach(l => {
       const curr = l.currency || 'INR';
-      result[curr].liabilities += l.remainingAmount;
-      result[curr].total -= l.remainingAmount;
+      const remaining = l.remainingAmount || MONEY_ZERO;
+      result[curr].liabilities = addMoney(result[curr].liabilities, remaining);
+      result[curr].total = subMoney(result[curr].total, remaining);
     });
 
     investments.forEach(inv => {
       const curr = inv.currency || 'INR';
-      if (!result[curr]) {
-        result[curr] = { total: 0, assets: 0, liabilities: 0, income: 0, expenses: 0, change: 0 };
-      }
-      const v = inv.quantity * inv.currentPrice;
-      result[curr].assets += v;
-      result[curr].total += v;
+      if (!result[curr]) result[curr] = emptyTotals();
+      const v = mulMoney(inv.quantity || MONEY_ZERO, inv.currentPrice || MONEY_ZERO);
+      result[curr].assets = addMoney(result[curr].assets, v);
+      result[curr].total = addMoney(result[curr].total, v);
     });
 
     const thisMonth = new Date().getMonth();
@@ -862,22 +891,20 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       if (d.getMonth() !== thisMonth || d.getFullYear() !== thisYear) return;
       const curr = t.currency || 'INR';
       
-      if (!result[curr]) {
-        result[curr] = { total: 0, assets: 0, liabilities: 0, income: 0, expenses: 0, change: 0 };
-      }
+      if (!result[curr]) result[curr] = emptyTotals();
 
       if (t.type === 'income') {
-        result[curr].income += Math.abs(t.amount);
+        result[curr].income = addMoney(result[curr].income, absMoney(t.amount || MONEY_ZERO));
       } else if (t.type === 'expense') {
-        result[curr].expenses += Math.abs(t.amount);
+        result[curr].expenses = addMoney(result[curr].expenses, absMoney(t.amount || MONEY_ZERO));
       }
     });
 
     Object.keys(result).forEach(c => {
       const metrics = result[c];
-      const base = Math.abs(metrics.total);
-      metrics.change = base > 0 
-        ? parseFloat(((metrics.income - metrics.expenses) / base * 100).toFixed(1)) 
+      const base = money(metrics.total).abs();
+      metrics.change = base.gt(0)
+        ? money(metrics.income).minus(metrics.expenses).div(base).mul(100).toDecimalPlaces(1).toNumber()
         : 0;
     });
 
@@ -924,7 +951,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
               && t.type === 'expense'
               && (t.currency || 'INR') === curr;
           })
-          .reduce((acc, t) => acc + Math.abs(t.amount), 0);
+          .reduce((acc, t) => addMoney(acc, absMoney(t.amount || MONEY_ZERO)), MONEY_ZERO);
 
         const income = transactions
           .filter(t => {
@@ -934,7 +961,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
               && t.type === 'income'
               && (t.currency || 'INR') === curr;
           })
-          .reduce((acc, t) => acc + Math.abs(t.amount), 0);
+          .reduce((acc, t) => addMoney(acc, absMoney(t.amount || MONEY_ZERO)), MONEY_ZERO);
 
         monthData[`${curr}_expense`] = expense;
         monthData[`${curr}_income`] = income;
@@ -954,32 +981,38 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
 
     currencies.forEach(curr => {
       const currBudgets = budgets.filter(b => (b.currency || 'INR') === curr);
-      const totalBudget = currBudgets.reduce((acc, b) => acc + b.limit, 0);
-      const totalSpent = currBudgets.reduce((acc, b) => acc + b.spent, 0);
-      const budgetAdherence = totalBudget > 0 ? Math.max(0, 1 - (totalSpent / totalBudget)) : 1;
+      const totalBudget = sumMoney(currBudgets.map(b => b.limit || MONEY_ZERO));
+      const totalSpent = sumMoney(currBudgets.map(b => b.spent || MONEY_ZERO));
+      const budgetAdherence = cmpMoney(totalBudget, MONEY_ZERO) > 0
+        ? Math.max(0, 1 - money(totalSpent).div(money(totalBudget)).toNumber())
+        : 1;
 
       const monthlyIncome = transactions.filter(t => {
         const d = new Date(t.date);
         return t.type === 'income' && (t.currency || 'INR') === curr && d.getMonth() === thisMonth && d.getFullYear() === thisYear;
-      }).reduce((acc, t) => acc + t.amount, 0);
+      }).reduce((acc, t) => addMoney(acc, absMoney(t.amount || MONEY_ZERO)), MONEY_ZERO);
 
       const monthlyExpenses = transactions.filter(t => {
         const d = new Date(t.date);
         return t.type === 'expense' && (t.currency || 'INR') === curr && d.getMonth() === thisMonth && d.getFullYear() === thisYear;
-      }).reduce((acc, t) => acc + Math.abs(t.amount), 0);
+      }).reduce((acc, t) => addMoney(acc, absMoney(t.amount || MONEY_ZERO)), MONEY_ZERO);
 
-      const savingsRate = monthlyIncome > 0 ? (monthlyIncome - monthlyExpenses) / monthlyIncome : 0;
-      const nw = netWorthByCurrency[curr] || { assets: 0, liabilities: 0 };
-      const debtRatio = nw.assets > 0 ? nw.liabilities / nw.assets : 0;
+      const savingsRate = cmpMoney(monthlyIncome, MONEY_ZERO) > 0
+        ? money(monthlyIncome).minus(monthlyExpenses).div(money(monthlyIncome)).toNumber()
+        : 0;
+      const nw = netWorthByCurrency[curr] || emptyTotals();
+      const debtRatio = cmpMoney(nw.assets, MONEY_ZERO) > 0
+        ? money(nw.liabilities).div(money(nw.assets)).toNumber()
+        : 0;
 
       const sixMonthsAgo = new Date();
       sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
       const last6MonthsExpenses = transactions.filter(t => {
         const d = new Date(t.date);
         return t.type === 'expense' && (t.currency || 'INR') === curr && d >= sixMonthsAgo;
-      }).reduce((acc, t) => acc + Math.abs(t.amount), 0);
-      const avgMonthlyExpenses = last6MonthsExpenses / 6;
-      const emergencyFund = avgMonthlyExpenses > 0 ? nw.assets / avgMonthlyExpenses : 0;
+      }).reduce((acc, t) => addMoney(acc, absMoney(t.amount || MONEY_ZERO)), MONEY_ZERO);
+      const avgMonthlyExpenses = money(last6MonthsExpenses).div(6);
+      const emergencyFund = avgMonthlyExpenses.gt(0) ? money(nw.assets).div(avgMonthlyExpenses).toNumber() : 0;
       const emergencyFundScore = Math.min(1, emergencyFund / 6);
 
       const overallScore = Math.round(
@@ -1012,7 +1045,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
           && t.category === budget.category
           && d.getMonth() === now.getMonth()
           && d.getFullYear() === now.getFullYear();
-      }).reduce((acc, t) => acc + Math.abs(t.amount), 0);
+      }).reduce((acc, t) => addMoney(acc, absMoney(t.amount || MONEY_ZERO)), MONEY_ZERO);
       return { ...budget, spent };
     });
     
@@ -1047,39 +1080,41 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [transactions, userProfile.email]);
 
   const spendingDataByCurrency = React.useMemo(() => {
-    const result: Record<string, { name: string, value: number, color: string }[]> = {};
+    const result: Record<string, { name: string; value: number; exact: string; color: string }[]> = {};
     const currencies: string[] = Array.from(new Set(transactions.map(t => t.currency || 'INR')));
 
     currencies.forEach(curr => {
-      const totals: Record<string, number> = {};
+      const totals: Record<string, string> = {};
       transactions.forEach(t => {
         if (t.type === 'expense' && (t.currency || 'INR') === curr) {
           const cat = t.category || 'Uncategorized';
-          totals[cat] = (totals[cat] || 0) + Math.abs(t.amount);
+          totals[cat] = addMoney(totals[cat] || MONEY_ZERO, absMoney(t.amount || MONEY_ZERO));
         }
       });
-      result[curr] = Object.entries(totals).map(([name, value]) => ({
+      result[curr] = Object.entries(totals).map(([name, exact]) => ({
         name,
-        value,
+        exact,
+        value: chartCoordinate(exact),
         color: customCategories.find(c => c.name === name)?.color || CATEGORY_COLORS[name] || '#6B7280'
-      })).sort((a, b) => b.value - a.value);
+      })).sort((a, b) => cmpMoney(b.exact, a.exact));
     });
 
     return result;
   }, [transactions, customCategories]);
 
-  const transferToSavings = useCallback(async (amount: number, goalId: string, accountId: string) => {
+  const transferToSavings = useCallback(async (amount: string, goalId: string, accountId: string) => {
     const goal = savingsGoals.find(g => g.id === goalId);
     const account = accounts.find(a => a.id === accountId);
     if (!goal || !account) return;
 
-    if (!Number.isFinite(amount) || amount <= 0) {
+    const transfer = moneyText(amount);
+    if (cmpMoney(transfer, MONEY_ZERO) <= 0) {
       const err = new Error('Transfer amount must be a positive number.');
       window.dispatchEvent(new CustomEvent('finance-toast-error', { detail: { message: err.message } }));
       throw err;
     }
 
-    if (account.balance < amount) {
+    if (cmpMoney(account.balance || MONEY_ZERO, transfer) < 0) {
       const err = new Error(`Insufficient balance in ${account.name}. Available: ${account.balance}`);
       window.dispatchEvent(new CustomEvent('finance-toast-error', { detail: { message: err.message } }));
       throw err;
@@ -1089,7 +1124,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       const newTx = await financeApi.createTransaction({
         date: new Date().toISOString().split('T')[0],
         merchant: `Transfer to ${goal.name}`,
-        amount: -Math.abs(amount),
+        amount: money(transfer).neg().toFixed(4),
         category: 'Savings',
         type: 'expense',
         status: 'confirmed',
@@ -1100,8 +1135,8 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       });
 
       setTransactions(prev => [newTx, ...prev]);
-      setSavingsGoals(prev => prev.map(g => g.id === goalId ? { ...g, current: g.current + Math.abs(amount) } : g));
-      setAccounts(prev => prev.map(a => a.id === accountId ? { ...a, balance: a.balance - Math.abs(amount) } : a));
+      setSavingsGoals(prev => prev.map(g => g.id === goalId ? { ...g, current: addMoney(g.current || MONEY_ZERO, transfer) } : g));
+      setAccounts(prev => prev.map(a => a.id === accountId ? { ...a, balance: subMoney(a.balance || MONEY_ZERO, transfer) } : a));
       await refreshData();
     } catch (error) {
       console.error('Failed to transfer to savings:', error);
@@ -1140,12 +1175,12 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
     setTransactions(prev => prev.filter(t => t.id !== id));
     
     if (txToDelete && txToDelete.account) {
-      const amt = Math.abs(txToDelete.amount);
+      const amt = absMoney(txToDelete.amount || MONEY_ZERO);
       const income = txToDelete.type === 'income';
-      const balanceDeltaOnRemove = income ? -amt : amt;
+      const balanceDeltaOnRemove = income ? money(amt).neg().toFixed(4) : amt;
       setAccounts(prev => prev.map(acc => {
         if (acc.name === txToDelete.account || acc.id === txToDelete.account) {
-          return { ...acc, balance: acc.balance + balanceDeltaOnRemove };
+          return { ...acc, balance: addMoney(acc.balance || MONEY_ZERO, balanceDeltaOnRemove) };
         }
         return acc;
       }));
@@ -1157,12 +1192,12 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (error) {
       setTransactions(snapshot);
       if (txToDelete && txToDelete.account) {
-        const amt = Math.abs(txToDelete.amount);
+        const amt = absMoney(txToDelete.amount || MONEY_ZERO);
         const income = txToDelete.type === 'income';
-        const balanceDeltaOnRemove = income ? -amt : amt;
+        const balanceDeltaOnRemove = income ? money(amt).neg().toFixed(4) : amt;
         setAccounts(prev => prev.map(acc => {
           if (acc.name === txToDelete.account || acc.id === txToDelete.account) {
-            return { ...acc, balance: acc.balance - balanceDeltaOnRemove };
+            return { ...acc, balance: subMoney(acc.balance || MONEY_ZERO, balanceDeltaOnRemove) };
           }
           return acc;
         }));
@@ -1214,10 +1249,10 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
               dateStr = new Date().toISOString().split('T')[0];
             }
 
-            const amount = res.amount;
+            const amount = moneyText(res.amount);
             const type: 'expense' | 'income' = res.type === 'income' || res.type === 'expense'
               ? res.type
-              : (amount > 0 ? 'income' : 'expense');
+              : (cmpMoney(amount, MONEY_ZERO) > 0 ? 'income' : 'expense');
             const matchedAccount = findAccount(res.account, res.currency);
             const accountName = matchedAccount?.name;
             const currency = res.currency || matchedAccount?.currency;
@@ -1239,7 +1274,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
             const createdTx = await financeApi.createTransaction({
               date: dateStr,
               merchant: sanitizeFinanceText(res.merchant || res.name || 'AI Logged Purchase'),
-              amount: type === 'expense' ? -Math.abs(amount) : Math.abs(amount),
+              amount: type === 'expense' ? money(absMoney(amount)).neg().toFixed(4) : absMoney(amount),
               category: sanitizeFinanceText(finalCat),
               type,
               status: 'confirmed',
@@ -1252,15 +1287,15 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
             setTransactions(prev => [createdTx, ...prev]);
 
             if (matchedAccount) {
-              setAccounts(prev => prev.map(a => a.id === matchedAccount.id ? { ...a, balance: a.balance + createdTx.amount } : a));
+              setAccounts(prev => prev.map(a => a.id === matchedAccount.id ? { ...a, balance: addMoney(a.balance || MONEY_ZERO, createdTx.amount || MONEY_ZERO) } : a));
             }
 
           } else if (res.intent === 'SAVINGS_GOAL') {
             const goal = {
               id: `goal-${Date.now()}`,
               name: res.name || 'New Savings Goal',
-              target: Number(res.target) || 0,
-              current: 0,
+              target: moneyText(res.target),
+              current: MONEY_ZERO,
               emoji: res.emoji || '🎯',
               deadline: res.deadline || 'No deadline',
               currency: res.currency || defaultCurrency,
@@ -1274,8 +1309,8 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
               id: `budget-${Date.now()}`,
               category: res.category || 'Others',
               emoji: res.emoji || '📊',
-              limit: Number(res.limit) || 0,
-              spent: 0,
+              limit: moneyText(res.limit),
+              spent: MONEY_ZERO,
               color: res.color || '#7C6EFA',
               currency: res.currency || defaultCurrency,
             };
@@ -1286,7 +1321,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
             const payment = {
               id: `rec-${Date.now()}`,
               name: res.name || res.merchant || 'New Subscription',
-              amount: Number(res.amount) || 0,
+              amount: moneyText(res.amount),
               date: Number(res.dayOfMonth) || 1,
               category: res.category || 'Entertainment',
               frequency: res.frequency || 'Monthly',
@@ -1304,10 +1339,10 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
             const loan = {
               id: `loan-${Date.now()}`,
               name: res.name || 'New Loan',
-              totalAmount: Number(res.totalAmount) || 0,
-              remainingAmount: Number(res.totalAmount) || 0,
-              monthlyEMI: Number(res.monthlyEMI) || 0,
-              interestRate: Number(res.interestRate) || 0,
+              totalAmount: moneyText(res.totalAmount),
+              remainingAmount: moneyText(res.totalAmount),
+              monthlyEMI: moneyText(res.monthlyEMI),
+              interestRate: moneyText(res.interestRate, 6),
               tenureYears: Number(res.tenureYears) || 0,
               startDate,
               endDate: res.endDate || startDate,
@@ -1330,7 +1365,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
             );
             if (matchedGoal) {
               await financeApi.updateSavingsGoal(matchedGoal.id, {
-                current: matchedGoal.current + Number(res.amount || 0)
+                current: addMoney(matchedGoal.current || MONEY_ZERO, moneyText(res.amount))
               });
               addLog('UPDATE', `AI transferred ${res.amount} to goal: ${matchedGoal.name}`, 'SavingsGoal', matchedGoal.id);
             }
@@ -1343,24 +1378,27 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
               loanName.includes(l.name.toLowerCase())
             );
             if (matchedLoan) {
-              const paymentAmount = Number(res.amount) || matchedLoan.monthlyEMI;
+              const paymentAmount = res.amount == null || res.amount === ''
+                ? (matchedLoan.monthlyEMI || MONEY_ZERO)
+                : moneyText(res.amount);
+              const remaining = subMoney(matchedLoan.remainingAmount || MONEY_ZERO, paymentAmount);
               await financeApi.updateLoan(matchedLoan.id, {
-                remainingAmount: Math.max(0, matchedLoan.remainingAmount - paymentAmount),
+                remainingAmount: cmpMoney(remaining, MONEY_ZERO) < 0 ? MONEY_ZERO : remaining,
                 payments: [...(matchedLoan.payments || []), {
                   date: new Date().toISOString().split('T')[0],
                   amount: paymentAmount,
-                  principal: paymentAmount * 0.7,
-                  interest: paymentAmount * 0.3,
+                  principal: mulMoney(paymentAmount, '0.7000'),
+                  interest: mulMoney(paymentAmount, '0.3000'),
                 }]
               });
               addLog('UPDATE', `AI recorded loan payment of ${paymentAmount} for: ${matchedLoan.name}`, 'Loan', matchedLoan.id);
             }
           } else if (res.intent === 'DELETE_TRANSACTION') {
             const merchant = (res.merchant || '').toLowerCase();
-            const amount = Math.abs(Number(res.amount) || 0);
+            const amount = absMoney(moneyText(res.amount));
             const matchedTx = transactions.find(t => 
               (t.merchant.toLowerCase() === merchant || t.merchant.toLowerCase().includes(merchant)) &&
-              (amount === 0 || Math.abs(t.amount) === amount)
+              (cmpMoney(amount, MONEY_ZERO) === 0 || cmpMoney(absMoney(t.amount || MONEY_ZERO), amount) === 0)
             );
             if (matchedTx) {
               await deleteTransaction(matchedTx.id);
@@ -1392,7 +1430,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       if (newTx.account) {
         setAccounts(prev => prev.map(acc => {
           if (acc.name === newTx.account || acc.id === newTx.account) {
-            return { ...acc, balance: acc.balance + newTx.amount };
+            return { ...acc, balance: addMoney(acc.balance || MONEY_ZERO, newTx.amount || MONEY_ZERO) };
           }
           return acc;
         }));
@@ -1420,7 +1458,7 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
           if (tx.account) {
             updatedAccs = updatedAccs.map(acc => {
               if (acc.name === tx.account || acc.id === tx.account) {
-                return { ...acc, balance: acc.balance - tx.amount };
+                return { ...acc, balance: subMoney(acc.balance || MONEY_ZERO, tx.amount || MONEY_ZERO) };
               }
               return acc;
             });
@@ -1842,6 +1880,8 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       isLoggedIn,
       authReady,
       login,
+      loginDemo,
+      signup,
       logout,
       updateUserProfile,
       clearDataForNewUser,

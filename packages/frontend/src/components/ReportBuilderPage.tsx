@@ -21,7 +21,8 @@ import {
   YAxis,
 } from 'recharts';
 import { useFinance } from '../context/FinanceContext';
-import { cn } from '../lib/utils';
+import { cn, formatAxisMoney } from '../lib/utils';
+import { absMoney, addMoney, chartCoordinate, cmpMoney, moneyText, MONEY_ZERO } from '../lib/money';
 import { currencyService } from '../services/currencyService';
 import { Transaction } from '../types';
 
@@ -56,45 +57,45 @@ function filterTransactionsByPeriod(transactions: Transaction[], period: string)
 }
 
 function buildMonthlyExpenseSeries(transactions: Transaction[]) {
-  const buckets = new Map<string, number>();
+  const buckets = new Map<string, string>();
 
   transactions
     .filter((transaction) => transaction.type === 'expense')
     .forEach((transaction) => {
       const date = new Date(transaction.date);
       const label = date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
-      buckets.set(label, (buckets.get(label) || 0) + Math.abs(transaction.amount));
+      buckets.set(label, addMoney(buckets.get(label) || MONEY_ZERO, absMoney(transaction.amount || MONEY_ZERO)));
     });
 
-  return Array.from(buckets.entries()).map(([label, total]) => ({ label, total }));
+  return Array.from(buckets.entries()).map(([label, exact]) => ({ label, exact, total: chartCoordinate(exact) }));
 }
 
 function buildCategorySeries(transactions: Transaction[]) {
-  const buckets = new Map<string, number>();
+  const buckets = new Map<string, string>();
 
   transactions
     .filter((transaction) => transaction.type === 'expense')
     .forEach((transaction) => {
       const category = transaction.category || 'Others';
-      buckets.set(category, (buckets.get(category) || 0) + Math.abs(transaction.amount));
+      buckets.set(category, addMoney(buckets.get(category) || MONEY_ZERO, absMoney(transaction.amount || MONEY_ZERO)));
     });
 
   return Array.from(buckets.entries())
-    .map(([label, total]) => ({ label, total }))
-    .sort((left, right) => right.total - left.total)
+    .map(([label, exact]) => ({ label, exact, total: chartCoordinate(exact) }))
+    .sort((left, right) => cmpMoney(right.exact, left.exact))
     .slice(0, 6);
 }
 
 function buildCashflowSeries(transactions: Transaction[]) {
-  const buckets = new Map<string, number>();
+  const buckets = new Map<string, string>();
 
   transactions.forEach((transaction) => {
     const date = new Date(transaction.date);
     const label = date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
-    buckets.set(label, (buckets.get(label) || 0) + transaction.amount);
+    buckets.set(label, addMoney(buckets.get(label) || MONEY_ZERO, transaction.amount || MONEY_ZERO));
   });
 
-  return Array.from(buckets.entries()).map(([label, total]) => ({ label, total }));
+  return Array.from(buckets.entries()).map(([label, exact]) => ({ label, exact, total: chartCoordinate(exact) }));
 }
 
 function buildRecentTransactionRows(transactions: Transaction[]) {
@@ -148,12 +149,7 @@ export const ReportBuilderPage: React.FC = () => {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saved'>('idle');
   const reportCurrency = userProfile.preferences.currency || 'INR';
 
-  const formatCompactCurrency = (value: number) => new Intl.NumberFormat(undefined, {
-    notation: 'compact',
-    maximumFractionDigits: 1,
-    style: 'currency',
-    currency: reportCurrency,
-  }).format(value);
+  const formatCompactCurrency = (value: number) => formatAxisMoney(moneyText(value), reportCurrency);
 
   const addWidget = (type: ReportWidget['type']) => {
     const newWidget: ReportWidget = {
@@ -214,7 +210,7 @@ export const ReportBuilderPage: React.FC = () => {
             <XAxis dataKey="label" tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }} axisLine={false} tickLine={false} />
             <YAxis tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={formatCompactCurrency} />
             <Tooltip
-              formatter={(value) => [currencyService.formatCurrency(Number(value ?? 0), reportCurrency), 'Expenses']}
+              formatter={(value) => [currencyService.formatCurrency(moneyText(value), reportCurrency), 'Expenses']}
               contentStyle={{ backgroundColor: '#0F0F19', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '16px' }}
             />
             <Bar dataKey="total" radius={[10, 10, 0, 0]} fill="#7C6EFA" />
@@ -230,7 +226,7 @@ export const ReportBuilderPage: React.FC = () => {
           <ResponsiveContainer width="100%" height="100%">
             <RechartsPieChart>
               <Tooltip
-                formatter={(value) => [currencyService.formatCurrency(Number(value ?? 0), reportCurrency), 'Spend']}
+                formatter={(value) => [currencyService.formatCurrency(moneyText(value), reportCurrency), 'Spend']}
                 contentStyle={{ backgroundColor: '#0F0F19', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '16px' }}
               />
               <Pie data={data} dataKey="total" nameKey="label" innerRadius={55} outerRadius={82} paddingAngle={3}>
@@ -247,7 +243,7 @@ export const ReportBuilderPage: React.FC = () => {
                       <span className={cn('h-2.5 w-2.5 rounded-full', CHART_COLOR_CLASSES[index % CHART_COLOR_CLASSES.length])} />
                   <span className="text-xs font-bold text-white/70">{entry.label}</span>
                 </div>
-                <span className="text-xs font-bold text-white">{currencyService.formatCurrency(entry.total, reportCurrency)}</span>
+                <span className="text-xs font-bold text-white">{currencyService.formatCurrency(entry.exact, reportCurrency)}</span>
               </div>
             ))}
           </div>
@@ -264,7 +260,7 @@ export const ReportBuilderPage: React.FC = () => {
             <XAxis dataKey="label" tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }} axisLine={false} tickLine={false} />
             <YAxis tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={formatCompactCurrency} />
             <Tooltip
-              formatter={(value) => [currencyService.formatCurrency(Number(value ?? 0), reportCurrency), 'Net flow']}
+              formatter={(value) => [currencyService.formatCurrency(moneyText(value), reportCurrency), 'Net flow']}
               contentStyle={{ backgroundColor: '#0F0F19', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '16px' }}
             />
             <Line dataKey="total" type="monotone" stroke="#22D3A5" strokeWidth={3} dot={{ r: 4, fill: '#22D3A5' }} activeDot={{ r: 6 }} />
@@ -286,7 +282,7 @@ export const ReportBuilderPage: React.FC = () => {
             <div key={transaction.id} className="grid grid-cols-[1.1fr_0.8fr_0.7fr] px-4 py-3 text-sm font-medium text-white/70">
               <span className="truncate pr-4">{transaction.merchant}</span>
               <span className="truncate pr-4">{transaction.category || 'Others'}</span>
-              <span className={cn('text-right font-bold', transaction.amount >= 0 ? 'text-positive' : 'text-white')}>
+              <span className={cn('text-right font-bold', cmpMoney(transaction.amount || MONEY_ZERO, MONEY_ZERO) >= 0 ? 'text-positive' : 'text-white')}>
                 {currencyService.formatCurrency(transaction.amount, transaction.currency || reportCurrency)}
               </span>
             </div>

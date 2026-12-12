@@ -1,3 +1,6 @@
+import { formatMoney, money, MONEY_ZERO } from '../lib/money';
+import Decimal from 'decimal.js';
+
 export interface ExchangeRates {
   [key: string]: number;
 }
@@ -22,26 +25,19 @@ class CurrencyService {
     return this.rates;
   }
 
-  convert(amount: number, from: string, to: string): number {
-    if (from === to) return amount;
+  convert(amount: string, from: string, to: string): string {
+    const value = money(amount || MONEY_ZERO);
+    if (from === to) return value.toDecimalPlaces(4, Decimal.ROUND_HALF_EVEN).toFixed(4);
     const fromRate = this.rates[from];
     const toRate = this.rates[to];
     if (typeof fromRate !== 'number' || typeof toRate !== 'number' || !Number.isFinite(fromRate) || !Number.isFinite(toRate)) {
-      return amount;
+      return value.toDecimalPlaces(4, Decimal.ROUND_HALF_EVEN).toFixed(4);
     }
-    const baseAmount = amount / fromRate;
-    return baseAmount * toRate;
+    return value.div(fromRate.toString()).mul(toRate.toString()).toDecimalPlaces(4, Decimal.ROUND_HALF_EVEN).toFixed(4);
   }
 
-  formatCurrency(amount: number, currency: string): string {
-    try {
-      return new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency: currency || 'EUR',
-      }).format(amount);
-    } catch {
-      return `${amount.toFixed(2)} ${currency}`;
-    }
+  formatCurrency(amount: string, currency: string): string {
+    return formatMoney(amount || MONEY_ZERO, currency || 'EUR');
   }
 }
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Sparkles, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useFinance } from '../context/FinanceContext';
+import { cmpMoney, MONEY_ZERO, ratio } from '../lib/money';
 
 interface AIInsightCardProps {
   setActiveTab: (tab: string) => void;
@@ -15,7 +16,7 @@ export const AIInsightCard: React.FC<AIInsightCardProps> = ({ setActiveTab }) =>
   if (isDismissed) return null;
 
   const getInsight = () => {
-    const highBudget = budgets.find(b => (b.spent / b.limit) > 0.8);
+    const highBudget = budgets.find((b) => cmpMoney(b.limit, MONEY_ZERO) > 0 && ratio(b.spent, b.limit) > 0.8);
     if (highBudget) {
       return {
         text: `You'll exceed your ${highBudget.category} budget soon at your current pace. Consider reducing spending in this category for the next few days.`,

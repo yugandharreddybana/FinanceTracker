@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { TrendingUp, TrendingDown, ChevronDown } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
-import { cn } from '../lib/utils';
+import { cn, formatCurrency } from '../lib/utils';
+import { cmpMoney, money, MONEY_ZERO, ratio } from '../lib/money';
 
 export const NetWorthHero: React.FC = () => {
   const { netWorthByCurrency, savingsGoals, userProfile } = useFinance();
@@ -17,18 +18,25 @@ export const NetWorthHero: React.FC = () => {
     }
   }, [currencies, selectedCurrency]);
   
-  const netWorth = netWorthByCurrency[selectedCurrency] || { total: 0, assets: 0, liabilities: 0, change: 0 };
-  
-  // Use the largest savings goal as the net worth target, or fallback to a reasonable multiple
-  const topGoal = savingsGoals.length > 0 
-    ? savingsGoals.reduce((max, g) => g.target > max.target ? g : max, savingsGoals[0])
+  const netWorth = netWorthByCurrency[selectedCurrency] || { total: MONEY_ZERO, assets: MONEY_ZERO, liabilities: MONEY_ZERO, change: 0 };
+
+  const topGoal = savingsGoals.length > 0
+    ? savingsGoals.reduce((max, g) => cmpMoney(g.target, max.target) > 0 ? g : max, savingsGoals[0])
     : null;
-  const goalAmount = topGoal ? topGoal.target : (netWorth.total > 0 ? Math.ceil(netWorth.total * 2 / 100000) * 100000 : 1000000);
-  const goalLabel = topGoal ? topGoal.name : `${(goalAmount).toLocaleString(undefined, { style: 'currency', currency: selectedCurrency, maximumFractionDigits: 0 })} Goal`;
-  const goalProgress = goalAmount > 0 ? Math.min(100, (netWorth.total / goalAmount) * 100) : 0;
-  
-  const formattedTotal = Math.floor(netWorth.total).toLocaleString(undefined, { style: 'currency', currency: selectedCurrency }).split('.')[0];
-  const decimal = (netWorth.total % 1).toFixed(2).substring(1);
+  const goalAmount = topGoal
+    ? topGoal.target
+    : (cmpMoney(netWorth.total, MONEY_ZERO) > 0
+      ? money(netWorth.total).mul(2).div('100000').ceil().mul('100000').toFixed(4)
+      : '1000000.0000');
+  const goalLabel = topGoal ? topGoal.name : `${formatCurrency(goalAmount, selectedCurrency)} Goal`;
+  const goalProgress = cmpMoney(goalAmount, MONEY_ZERO) > 0
+    ? Math.min(100, ratio(netWorth.total, goalAmount) * 100)
+    : 0;
+
+  const totalDisplay = formatCurrency(netWorth.total, selectedCurrency);
+  const decimalMatch = totalDisplay.match(/([.,]\d+)$/);
+  const formattedTotal = decimalMatch ? totalDisplay.slice(0, totalDisplay.length - decimalMatch[1].length) : totalDisplay;
+  const decimal = decimalMatch ? decimalMatch[1] : '';
 
   return (
     <div className="glass-card p-10 relative overflow-hidden group border-accent/20">
@@ -93,8 +101,8 @@ export const NetWorthHero: React.FC = () => {
             </div>
           </div>
           <p className="text-white/30 text-sm font-medium">
-            Assets: <span className="text-white">{netWorth.assets.toLocaleString(undefined, { style: 'currency', currency: selectedCurrency })}</span> • 
-            Liabilities: <span className="text-negative">{netWorth.liabilities.toLocaleString(undefined, { style: 'currency', currency: selectedCurrency })}</span>
+            Assets: <span className="text-white">{formatCurrency(netWorth.assets, selectedCurrency)}</span> • 
+            Liabilities: <span className="text-negative">{formatCurrency(netWorth.liabilities, selectedCurrency)}</span>
           </p>
         </div>
 

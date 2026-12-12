@@ -5,6 +5,7 @@ import com.financetracker.repository.AppUserRepository;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import com.financetracker.security.AuthCookieService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -66,14 +67,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        String token = null;
         String header = req.getHeader("Authorization");
-        if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
+        if (header != null && header.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            token = header.substring(7);
+        } else {
+            // Browser cookie session (Sub-Phase 1.3)
+            token = AuthCookieService.readCookie(req, AuthCookieService.AUTH_COOKIE);
+        }
+        if (token == null || token.isBlank()) {
             // No token found; proceed through the chain so Spring Security can enforce permitAll/authenticated
             chain.doFilter(req, res);
             return;
         }
 
-        Map<String, Object> claims = verify(header.substring(7));
+        Map<String, Object> claims = verify(token);
         if (claims == null) {
             deny(res, "Invalid or expired token");
             return;

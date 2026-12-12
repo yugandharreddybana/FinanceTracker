@@ -39,6 +39,9 @@ public class SecurityConfig {
     @Value("${app.allowed-origins}")
     private String allowedOrigins;
 
+    @Value("${FRONTEND_URL:}")
+    private String frontendUrl;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         boolean isDev = Arrays.asList(activeProfiles.split(",")).contains("dev");
@@ -55,7 +58,12 @@ public class SecurityConfig {
                 auth.requestMatchers("/api/health").permitAll();
                 auth.requestMatchers("/api/auth/login").permitAll();
                 auth.requestMatchers("/api/auth/register").permitAll();
+                auth.requestMatchers("/api/auth/demo-login").permitAll();
+                auth.requestMatchers("/api/auth/logout").permitAll();
+                auth.requestMatchers("/api/auth/forgot-password").permitAll();
+                auth.requestMatchers("/api/auth/reset-password").permitAll();
                 auth.requestMatchers("/api/auth/webauthn/login/**").permitAll();
+                // /me requires auth via cookie or Bearer
                 
                 // Phase3.0005: Limit H2 console endpoints strictly to dev profile
                 if (isDev) {
@@ -90,9 +98,20 @@ public class SecurityConfig {
                 .filter(s -> !s.isEmpty())
                 .forEach(origins::add);
         }
+        if (frontendUrl != null && !frontendUrl.isBlank()) {
+            Arrays.stream(frontendUrl.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .forEach(origin -> {
+                    if (!origins.contains(origin)) {
+                        origins.add(origin);
+                    }
+                });
+        }
         if (origins.isEmpty()) {
-            origins.add("http://localhost:3000");
+            origins.add("http://localhost:5174");
             origins.add("http://localhost:5173");
+            origins.add("http://127.0.0.1:5174");
         }
         
         configuration.setAllowedOrigins(origins);
@@ -107,6 +126,7 @@ public class SecurityConfig {
             "X-CSRF-Token"
         ));
         configuration.setAllowCredentials(true);
+        configuration.setExposedHeaders(List.of("Set-Cookie"));
         configuration.setMaxAge(3600L);
         
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
