@@ -1,115 +1,175 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
 
-// Test the finance service directly
-// We mock the constants to avoid importing the full client-side constants
-const MOCK_TRANSACTIONS = [
-  { id: 'tx-1', merchant: 'Grocery Store', amount: -50, type: 'expense', category: 'Food & Drink', date: '2024-01-15', currency: 'USD' },
-  { id: 'tx-2', merchant: 'Salary', amount: 5000, type: 'income', category: 'Salary', date: '2024-01-01', currency: 'USD' },
-];
-const MOCK_ACCOUNTS = [
-  { id: 'acc-1', name: 'Checking', balance: 5000, type: 'Checking', currency: 'USD' },
-];
-const MOCK_BUDGETS = [
-  { id: 'budget-1', category: 'Food & Drink', limit: 500, spent: 200, currency: 'USD' },
-];
+process.env.NODE_ENV = "test";
+process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://finance:finance@127.0.0.1:5432/financetracker";
+process.env.JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || "test-access-secret-0123456789abcdef";
+process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "test-refresh-secret-0123456789abcdef";
+process.env.CSRF_SECRET = process.env.CSRF_SECRET || "test-csrf-secret-0123456789abcdef";
+process.env.KEY_ENCRYPTION_SECRET = process.env.KEY_ENCRYPTION_SECRET || "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-describe('Finance API Routes - Integration Logic', () => {
-  it('should create a new transaction with generated id', () => {
-    const body = { merchant: 'Test', amount: -100, type: 'expense', category: 'Shopping' };
-    const newTransaction = { id: `tx-${Date.now()}`, ...body };
-    
-    expect(newTransaction.id).toMatch(/^tx-/);
-    expect(newTransaction.merchant).toBe('Test');
-    expect(newTransaction.amount).toBe(-100);
-  });
+const { createApp } = await import("../app.ts");
+const { db, disconnectDb } = await import("../lib/prisma.ts");
 
-  it('should filter transactions by id for update', () => {
-    const transactions = [...MOCK_TRANSACTIONS];
-    const id = 'tx-1';
-    const updates = { category: 'Shopping' };
-    
-    const updated = transactions.map(t => t.id === id ? { ...t, ...updates } : t);
-    expect(updated[0].category).toBe('Shopping');
-    expect(updated[1].category).toBe('Salary');
-  });
+let server: Server;
+let base = "";
 
-  it('should delete transaction by id', () => {
-    const transactions = [...MOCK_TRANSACTIONS];
-    const filtered = transactions.filter(t => t.id !== 'tx-1');
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0].id).toBe('tx-2');
-  });
+function cookiesFrom(response: Response): string {
+  const list = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
+  return list.map((cookie) => cookie.split(";")[0]).join("; ");
+}
 
-  it('should bulk update transactions', () => {
-    const transactions = [...MOCK_TRANSACTIONS];
-    const ids = ['tx-1', 'tx-2'];
-    const updates = { status: 'confirmed' };
-    
-    const updated = transactions.map(t => ids.includes(t.id) ? { ...t, ...updates } : t);
-    expect((updated[0] as any).status).toBe('confirmed');
-    expect((updated[1] as any).status).toBe('confirmed');
-  });
+function mergeCookies(current: string, response: Response): string {
+  const jar = new Map(current.split("; ").filter(Boolean).map((part) => {
+    const index = part.indexOf("=");
+    return [part.slice(0, index), part.slice(index + 1)] as const;
+  }));
+  for (const cookie of typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : []) {
+    const pair = cookie.split(";")[0];
+    const index = pair.indexOf("=");
+    jar.set(pair.slice(0, index), pair.slice(index + 1));
+  }
+  return [...jar.entries()].map(([key, value]) => `${key}=${value}`).join("; ");
+}
 
-  it('should bulk delete transactions', () => {
-    const transactions = [...MOCK_TRANSACTIONS];
-    const ids = ['tx-1'];
-    const filtered = transactions.filter(t => !ids.includes(t.id));
-    expect(filtered).toHaveLength(1);
-  });
+function csrfFrom(jar: string): string {
+  const match = jar.split("; ").find((part) => part.startsWith("ft_csrf="));
+  return match ? decodeURIComponent(match.slice("ft_csrf=".length)) : "";
+}
+
+before(async () => {
+  const app = createApp();
+  server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const address = server.address() as AddressInfo;
+  base = `http://127.0.0.1:${address.port}`;
 });
 
-describe('Input Validation', () => {
-  it('should reject non-array transaction lists', () => {
-    const isValid = Array.isArray('not an array');
-    expect(isValid).toBe(false);
-  });
-
-  it('should reject empty messages for AI chat', () => {
-    const message = '';
-    const isValid = message && typeof message === 'string';
-    expect(isValid).toBeFalsy();
-  });
-
-  it('should accept valid messages for AI chat', () => {
-    const message = 'Analyze my spending';
-    const isValid = message && typeof message === 'string';
-    expect(isValid).toBeTruthy();
-  });
-
-  it('should validate smart-add input is string', () => {
-    const inputs = [null, undefined, 123, '', 'valid input'];
-    const results = inputs.map(input => input && typeof input === 'string');
-    expect(results).toEqual([null, undefined, false, '', true]);
-  });
+after(async () => {
+  await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  await disconnectDb();
 });
 
-describe('Data Integrity', () => {
-  it('should maintain referential integrity on account operations', () => {
-    const accounts = [...MOCK_ACCOUNTS];
-    const newAccount = { id: `acc-${Date.now()}`, name: 'Savings', balance: 10000, type: 'Savings', currency: 'USD' };
-    const updated = [...accounts, newAccount];
-    expect(updated).toHaveLength(2);
-    expect(updated.find(a => a.name === 'Savings')).toBeDefined();
-  });
+test("health reports the database", async () => {
+  const response = await fetch(`${base}/api/health`);
+  const body = await response.json() as { status: string; checks: { database: string } };
+  assert.equal(response.status, 200);
+  assert.equal(body.status, "ok");
+  assert.equal(body.checks.database, "ok");
+});
 
-  it('should correctly calculate net worth components', () => {
-    const accounts = [
-      { balance: 5000, type: 'Checking', currency: 'USD' },
-      { balance: 10000, type: 'Savings', currency: 'USD' },
-      { balance: 2000, type: 'Credit', currency: 'USD' },
-    ];
-    
-    let assets = 0, liabilities = 0;
-    accounts.forEach(a => {
-      if (a.type !== 'Credit') {
-        assets += a.balance;
-      } else {
-        liabilities += a.balance;
-      }
-    });
-    
-    expect(assets).toBe(15000);
-    expect(liabilities).toBe(2000);
-    expect(assets - liabilities).toBe(13000);
+test("auth, csrf, refresh rotation, and numeric money round-trip", async () => {
+  const csrfResponse = await fetch(`${base}/api/auth/csrf`);
+  let jar = cookiesFrom(csrfResponse);
+  const denied = await fetch(`${base}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie: jar },
+    body: JSON.stringify({ name: "Ada", email: "ada@example.com", password: "correct-horse" }),
   });
+  assert.equal(denied.status, 403);
+  const deniedBody = await denied.json() as { error: string };
+  assert.equal(deniedBody.error, "CSRF token missing or invalid");
+
+  const email = `ada-${Date.now()}@example.com`;
+  const registered = await fetch(`${base}/api/auth/register`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: jar,
+      "x-csrf-token": csrfFrom(jar),
+    },
+    body: JSON.stringify({ name: "Ada Lovelace", email, password: "correct-horse" }),
+  });
+  assert.equal(registered.status, 201);
+  jar = mergeCookies(jar, registered);
+
+  const missingCsrf = await fetch(`${base}/api/finance/accounts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie: jar },
+    body: JSON.stringify({ name: "Cash", type: "Current", balance: "100.0000", currency: "INR", isPrimary: true }),
+  });
+  assert.equal(missingCsrf.status, 403);
+
+  const accountResponse = await fetch(`${base}/api/finance/accounts`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: jar,
+      "x-csrf-token": csrfFrom(jar),
+    },
+    body: JSON.stringify({ name: "Cash", type: "Current", balance: "100.0000", currency: "INR", isPrimary: true, bank: "Test" }),
+  });
+  assert.equal(accountResponse.status, 201, await accountResponse.clone().text());
+  const account = await accountResponse.json() as { id: string; balance: string };
+  assert.equal(account.balance, "100.0000");
+
+  const today = new Date().toISOString().slice(0, 10);
+  const txResponse = await fetch(`${base}/api/finance/transactions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: jar,
+      "x-csrf-token": csrfFrom(jar),
+      "x-idempotency-key": `idem-${email}`,
+    },
+    body: JSON.stringify({
+      merchant: "Cafe",
+      amount: "0.1000",
+      type: "expense",
+      category: "Food",
+      date: today,
+      account: account.id,
+      currency: "INR",
+    }),
+  });
+  assert.equal(txResponse.status, 201, await txResponse.clone().text());
+  const created = await txResponse.json() as { id: string; amount: string };
+  assert.equal(created.amount, "0.1000");
+
+  const replay = await fetch(`${base}/api/finance/transactions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      cookie: jar,
+      "x-csrf-token": csrfFrom(jar),
+      "x-idempotency-key": `idem-${email}`,
+    },
+    body: JSON.stringify({
+      merchant: "Cafe",
+      amount: "0.1000",
+      type: "expense",
+      category: "Food",
+      date: today,
+      account: account.id,
+    }),
+  });
+  const replayed = await replay.json() as { id: string };
+  assert.equal(replayed.id, created.id);
+
+  const accounts = await fetch(`${base}/api/finance/accounts`, { headers: { cookie: jar } });
+  const listed = await accounts.json() as Array<{ id: string; balance: string }>;
+  assert.equal(listed.find((row) => row.id === account.id)?.balance, "99.9000");
+
+  const stored = await db().bankAccount.findUnique({ where: { id: account.id } });
+  assert.equal(stored?.balance?.toFixed(4), "99.9000");
+  const storedTx = await db().transaction.findUnique({ where: { id: created.id } });
+  assert.equal(storedTx?.amount?.toFixed(4), "0.1000");
+
+  const oldRefresh = jar;
+  const refreshed = await fetch(`${base}/api/auth/refresh`, {
+    method: "POST",
+    headers: { cookie: jar, "x-csrf-token": csrfFrom(jar) },
+  });
+  assert.equal(refreshed.status, 200, await refreshed.clone().text());
+  jar = mergeCookies(jar, refreshed);
+  const stale = await fetch(`${base}/api/auth/refresh`, {
+    method: "POST",
+    headers: { cookie: oldRefresh, "x-csrf-token": csrfFrom(oldRefresh) },
+  });
+  assert.equal(stale.status, 401);
+
+  const me = await fetch(`${base}/api/auth/me`, { headers: { cookie: jar } });
+  assert.equal(me.status, 200);
 });

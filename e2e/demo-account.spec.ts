@@ -17,7 +17,7 @@ test.describe('Demo account', () => {
     await loginAsDemo(page);
     await page.goto('/app/investments');
     await expect(page.getByTestId('plan-gate')).toHaveCount(0);
-    await expect(page.getByTestId('page-investments').or(page.locator('h1'))).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('page-investments')).toBeVisible({ timeout: 30_000 });
   });
 });
 

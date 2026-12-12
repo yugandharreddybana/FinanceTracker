@@ -1,121 +1,77 @@
-/**
- * auth middleware
- *
- * Every request goes through JWT verification to confirm authentication state.
- * Verifies the token against shared backend secrets and validates the session.
- */
+import type { NextFunction, Request, Response } from "express";
+import { createAccessToken, createRefreshToken, verifyAccessToken, verifyRefreshToken } from "../lib/jwt.js";
+import { accessCookieOptions, refreshCookieOptions, setAuthCookies } from "../lib/cookies.js";
+import { db } from "../lib/prisma.js";
 
-import { Request, Response, NextFunction } from "express";
-import { 
-  verifyToken, 
-  findUserByEmail, 
-  createToken, 
-  cookieOptions, 
-  refreshTokenCookieOptions,
-  verifyAndRotateRefreshToken 
-} from "../lib/auth.js";
+async function rotateRefresh(refreshToken: string): Promise<{ uid: string; email: string; name: string; tokenVersion: number } | null> {
+  const claims = verifyRefreshToken(refreshToken);
+  if (!claims) return null;
+  const updated = await db().appUser.updateMany({
+    where: { id: claims.uid, tokenVersion: claims.tokenVersion, deleted: false },
+    data: { tokenVersion: { increment: 1 } },
+  });
+  if (updated.count !== 1) return null;
+  const user = await db().appUser.findUnique({ where: { id: claims.uid } });
+  if (!user || user.deleted) return null;
+  return {
+    uid: user.id,
+    email: user.email || claims.email,
+    name: user.displayName || claims.name,
+    tokenVersion: user.tokenVersion,
+  };
+}
 
-/**
- * authMiddleware
- * Verifies the HS256 JWT, enforces short-lived access token transparent rotation 
- * via Redis-backed refresh tokens, enforces idle timeout, email verification, 
- * session revocation, and attaches `req.user`.
- */
-export const authMiddleware = async (req: Request, res: Response, next: NextFunction) => {
-  let token: string | undefined;
-  const authHeader = req.headers.authorization;
-  if (authHeader && /^bearer /i.test(authHeader)) {
-    token = authHeader.slice(7);
-  } else if ((req as any).cookies?.auth_token) {
-    token = (req as any).cookies.auth_token;
-  }
+export async function authMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const header = req.headers.authorization;
+    let token = header && /^bearer /i.test(header) ? header.slice(7) : req.cookies?.auth_token;
+    let claims = typeof token === "string" ? verifyAccessToken(token) : null;
 
-  let payload: any = null;
-  if (token) {
-    payload = verifyToken(token);
-  }
-
-  // Phase2.0008: Transparent token refresh if access token is missing, invalid, or expired
-  if (!payload) {
-    const refreshToken = (req as any).cookies?.refresh_token;
-    if (refreshToken) {
-      try {
-        const refreshResult = await verifyAndRotateRefreshToken(refreshToken);
-        if (refreshResult) {
-          const { payload: userPayload, newToken: newRefreshToken } = refreshResult;
+    if (!claims) {
+      const refresh = req.cookies?.refresh_token;
+      if (typeof refresh === "string") {
+        const rotated = await rotateRefresh(refresh);
+        if (rotated) {
           const now = Math.floor(Date.now() / 1000);
-          const newAccessToken = createToken(userPayload, now);
-          
-          // Set cookies on the response
-          res.cookie("auth_token", newAccessToken, cookieOptions);
-          res.cookie("refresh_token", newRefreshToken, refreshTokenCookieOptions);
-          
-          // Update local payload and inject new token for downstream proxy logic
-          payload = { ...userPayload, lastActivityAt: now };
-          if (!(req as any).cookies) (req as any).cookies = {};
-          (req as any).cookies.auth_token = newAccessToken;
+          const access = createAccessToken(rotated, now);
+          const nextRefresh = createRefreshToken(rotated);
+          setAuthCookies(res, access, nextRefresh);
+          req.cookies.auth_token = access;
+          req.cookies.refresh_token = nextRefresh;
+          claims = verifyAccessToken(access);
         }
-      } catch (e) {
-        console.error("[authMiddleware] Transparent refresh error:", e);
       }
     }
-  }
 
-  // If still no valid payload after checking refresh token, reject request
-  if (!payload) {
-    res.status(401).json({ error: "Unauthorized: session expired or invalid" });
-    return;
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-
-  // Phase2.012: Server-side Inactivity sliding renewal on the ACCESS token.
-  // If the access token is still valid but more than 60 seconds have elapsed
-  // since last activity, update the cookie.
-  // NOTE: the core inactivity enforcement (> 1 hour) is now backed by the Redis session state
-  // inside `verifyAndRotateRefreshToken`, but we still update the lastActivityAt claim 
-  // in the access token here for downstream consistency.
-  if (typeof payload.lastActivityAt === "number") {
-    const idleSeconds = now - payload.lastActivityAt;
-    if (idleSeconds > 60) {
-      const newToken = createToken({ uid: payload.uid, email: payload.email, name: payload.name }, now);
-      res.cookie("auth_token", newToken, cookieOptions);
-      payload.lastActivityAt = now;
-      if (!(req as any).cookies) (req as any).cookies = {};
-      (req as any).cookies.auth_token = newToken;
-    }
-  }
-
-  // Demo Account Isolation Bypass
-  const isDev = process.env.NODE_ENV === "development";
-  const allowDemoBypass =
-    payload.email === "demo@yugifinance.com" &&
-    isDev && process.env.ALLOW_DEMO_EMAIL_VERIFICATION_BYPASS === "true";
-
-  if (!allowDemoBypass) {
-    const stored = await findUserByEmail(payload.email);
-    if (!stored) {
-      res.status(401).json({ error: "Unauthorized: user not found" });
-      return;
-    }
-    
-    if (stored.emailVerified === false) {
-      res.status(403).json({ error: "Email verification required" });
+    if (!claims) {
+      res.status(401).json({ error: "Unauthorized" });
       return;
     }
 
-    // Phase2.0009: check password rotation / reset to invalidate tokens
-    if (payload.iat && stored.passwordChangedAt) {
-      const changedTime = new Date(stored.passwordChangedAt).getTime();
-      const iatTime = payload.iat * 1000;
-      // Reject token if issued before the password update, with 5 second grace period
-      if (iatTime < changedTime - 5000) {
-        res.status(401).json({ error: "Unauthorized: session revoked due to password change" });
-        return;
-      }
+    const user = await db().appUser.findUnique({ where: { id: claims.uid } });
+    if (!user || user.deleted || user.tokenVersion !== claims.tokenVersion) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
     }
-  }
 
-  (req as any).user = payload;
-  next();
-};
+    const now = Math.floor(Date.now() / 1000);
+    if (now - claims.lastActivityAt > 60) {
+      const access = createAccessToken(
+        { uid: user.id, email: user.email || claims.email, name: user.displayName || claims.name, tokenVersion: user.tokenVersion },
+        now,
+      );
+      res.cookie("auth_token", access, accessCookieOptions());
+    }
+
+    req.user = {
+      uid: user.id,
+      email: user.email || claims.email,
+      name: user.displayName || claims.name,
+    };
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+export { refreshCookieOptions };

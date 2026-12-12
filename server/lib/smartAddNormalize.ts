@@ -1,3 +1,5 @@
+import { Decimal, money } from "../../shared/money.js";
+
 export type SmartGoal = { id: string; name: string };
 export type SmartAccount = {
   id: string;
@@ -246,7 +248,10 @@ export function normalizeProcessInputItems(
     }
 
     if (intent === "SAVINGS_GOAL" && topUpIntent) {
-      const amt = Math.abs(Number(next.target ?? next.amount ?? 0));
+      const rawAmount = next.target ?? next.amount ?? "0";
+      const amt = typeof rawAmount === "string" || typeof rawAmount === "number"
+        ? money(new Decimal(String(rawAmount)).abs().toString(), 4)
+        : "0.0000";
       let goal = resolveSavingsGoalFromHint(ctx.savingsGoals, next.name);
       if (!goal) {
         for (const cand of extractGoalTitleCandidates(raw)) {
@@ -254,13 +259,13 @@ export function normalizeProcessInputItems(
           if (goal) break;
         }
       }
-      if (goal && amt > 0) {
+      if (goal && new Decimal(amt).gt(0)) {
         return {
           intent: "SAVINGS_TRANSFER",
           goalId: goal.id,
           goalName: goal.name,
           amount: amt,
-          confidence: typeof next.confidence === "number" ? next.confidence : 0.95,
+          confidence: "0.95",
         };
       }
     }

@@ -172,37 +172,25 @@ test.describe('Signup Workflow Validation', () => {
   test('should sustain high-saturation character loads in name vector without system crash', async ({ page }) => {
     await page.context().clearCookies();
     await page.goto('/signup');
-    
-    // 1. Synthesize saturated string payload exceeding 255 standard boundary
+
     const saturatedName = 'A'.repeat(300);
     const email = `stress-test-${Date.now()}@performance.dev`;
-    
-    // Monitor for fatal crash signals (500 internal server errors or uncaught app exceptions)
+
     let fatalCrashDetected = false;
     page.on('pageerror', () => { fatalCrashDetected = true; });
-    page.on('response', response => {
-      if (response.status() >= 500) { fatalCrashDetected = true; }
+    page.on('response', (response) => {
+      // Ignore expected validation/conflict statuses; only treat true server faults as fatal.
+      if (response.url().includes('/api/') && response.status() >= 500) fatalCrashDetected = true;
     });
-    
-    // 2. Act
+
     await page.getByPlaceholder(/Yugandhar Reddy/i).first().fill(saturatedName);
     await page.getByPlaceholder(/you@example.com/i).first().fill(email);
     await page.getByPlaceholder(/Min 8 characters/i).first().fill('SafePass123!');
     await page.getByPlaceholder(/Confirm your password/i).first().fill('SafePass123!');
-    
     await page.getByRole('button', { name: /Create Account/i }).first().click();
-    
-    // 3. ASSERT: The condition evaluates success if: 
-    // A) Dashboard renders (backend accepted/truncated), OR 
-    // B) Validation banner shows (frontend safely rejected). 
-    // Failure occurs ONLY IF FATAL CRASH OR ERROR BOUNDARY triggers.
-    
-    // Wait a tick for either forward routing or state update
-    await page.waitForTimeout(2000);
-    
-    expect(fatalCrashDetected, 'CRITICAL: High-saturation name payload instigated terminal system exception!').toBe(false);
-    
-    // Ensure app wrapper is still mounted (no crash boundary)
+
+    await expect(page.getByTestId('page-signup').or(page.getByTestId('page-dashboard'))).toBeVisible({ timeout: 30_000 });
+    expect(fatalCrashDetected).toBe(false);
     await expect(page.locator('body')).toBeVisible();
   });
 
