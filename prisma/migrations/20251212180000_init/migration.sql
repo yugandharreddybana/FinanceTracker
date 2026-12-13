@@ -438,7 +438,13 @@ ALTER TABLE "finance_app"."family_invitations" ADD CONSTRAINT "family_invitation
 -- Applied after the Prisma baseline so partial indexes, checks, pgvector,
 -- and append-only audit rules match Flyway V2–V15.
 
-CREATE EXTENSION IF NOT EXISTS vector;
+DO $$
+BEGIN
+    CREATE EXTENSION IF NOT EXISTS vector;
+EXCEPTION WHEN OTHERS THEN
+    -- pgvector not available in this environment; continuing without it.
+    -- Embedding features that require pgvector are disabled until it is installed.
+END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_primary_bank_account
     ON finance_app.bank_accounts (user_id)

@@ -1,152 +1,45 @@
-# Sub-Phase 1.7 — PostgreSQL test harness
+# Sub-Phase 1.7 — Real PostgreSQL test harness and CI
 
-**Depends on:** Sub-Phases 1.1 through 1.6 signed off. `server/` is gone.
-**Flyway:** none. The harness applies V1 through V19 on a disposable database.
-**Does not start:** Phase 2.
+Read [the Phase 1 master prompt](PHASE_01_MASTER.md) and [the master build plan](../../MASTER_BUILD_PLAN.md). Start after the 1.6 gate is verified. Apply only the missing work for this sub-phase.
 
-## 1. Objective & Exact Scope Boundaries (IN scope vs OUT of scope)
+## 1. Objective and scope
 
-### In scope
+Extend the existing Node test runner and GitHub Actions PostgreSQL service to enforce the Phase 1 gates on real PostgreSQL 16 with pgvector.
 
-- Run ledger, vault, CSRF, AI request-shape, and HITL tests against PostgreSQL 16 with pgvector.
-- Add Testcontainers on the backend test classpath. Reason: H2 cannot host the deferred journal trigger, `scale()`, or `pgvector`.
-- CI job `backend-pg` with Docker and `FT_PG_TEST=true`.
-- Fixture files live under `backend/src/test/resources/fixtures/`. Runtime code does not load them.
-- `scripts/live-smoke.mjs` at the repo root. It does not live under a Node server.
+## 2. Repository entry points
 
-### Out of scope
+Inspect `.github/workflows/ci.yml`, `docker-compose.yml`, `package.json`, `server/test/api.test.ts`, `server/test/live-full.test.ts`, `server/test/loans.test.ts`, `shared/money.test.ts`, and `playwright.config.ts`.
 
-- Moving every existing H2 unit test onto PostgreSQL. `PlanLimitServiceTest` and the other current tests stay on H2.
-- A live NVIDIA call in CI.
-- Recreating `server/test/api.test.ts`. That file was deleted in 1.5. Do not bring it back.
+## 3. Database and migration
 
-## 2. Existing Files to Inspect/Modify & New Files to Create (exact verified file paths)
+Use the existing `pgvector/pgvector:pg16` CI service and Prisma migration commands. Apply tracked migrations to an empty database and exercise upgrade/replay behavior with representative old data. Use isolated test users or schemas and scoped cleanup. Keep test configuration pointed at a disposable database.
 
-### Inspect
+## 4. Deterministic behavior
 
-- `backend/pom.xml`
-- `backend/src/test/resources/application-test.properties`
-- `backend/src/test/java/com/financetracker/precision/MoneyStringsTest.java`
-- `backend/src/test/java/com/financetracker/ledger/JournalBalanceTest.java`
-- `backend/src/test/java/com/financetracker/security/SecretVaultTest.java`
-- `backend/src/test/java/com/financetracker/security/CsrfCookieFilterTest.java`
-- `backend/src/test/java/com/financetracker/hitl/HitlGateTest.java`
-- `.github/workflows/ci.yml`
-- `playwright.config.ts`
-- `e2e/approvals.spec.ts`
-- `scripts/build-plan-pdf.ts` (confirm it still has no Express import)
+Assert exact scale and roundtrip semantics, rollback of invalid postings at commit, concurrent idempotency, reversals, and backfill equality. Verify both append-only audit logs and a database-level failure path.
 
-### Modify
+## 5. API and validation
 
-- `backend/pom.xml`: test-scoped `org.testcontainers:junit-jupiter` and `org.testcontainers:postgresql`. Do not upgrade Spring Boot.
-- `.github/workflows/ci.yml`: job `backend-pg` runs `mvn -B test` with `FT_PG_TEST=true`.
+Exercise `createApp()` through HTTP and through the app entry point for browser flows. Verify `/api/health` responds with healthy or degraded database status without disclosing credentials. Use provider fixtures with no paid calls.
 
-### Create
+Retain an opt-in live health smoke using the existing smoke script where possible. Without `NVIDIA_API_KEY` or with connection refused, print a skip and exit successfully. Otherwise GET `http://127.0.0.1:${PORT:-3000}/api/health` with a three-second timeout, succeed on 200 and fail on 5xx. Never print the key or call NVIDIA.
 
-- `backend/src/test/java/com/financetracker/support/PostgresIntegrationTest.java`
-- `backend/src/test/resources/application-pg.properties`
-- `backend/src/test/java/com/financetracker/precision/NumericPrecisionMigrationTest.java`
-- `backend/src/test/resources/fixtures/README.md` (fixtures are for tests; production code must not read this folder)
-- `scripts/live-smoke.mjs`
+## 6. HITL and AI
 
-## 3. Database Schema & Reversible Migration Spec (exact SQL DDL, constraints, indexes, zero-loss migration checks)
+Verify queue decisions leave journal counts unchanged. Assert owner scope, valid state transitions, and append-only audit on real PostgreSQL.
 
-No new migration. The container image is `pgvector/pgvector:pg16` so V15 `CREATE EXTENSION vector` succeeds. Database name `financetracker`.
+## 7. Frontend behavior
 
-`PostgresIntegrationTest` starts one container per suite, points `spring.datasource.url` and `spring.flyway.url` at that container (direct, no pooler), and uses `ddl-auto=validate`. Tear the container down in `afterAll`.
+Use the existing Playwright setup for login, dashboard, and approvals. Work with the app's actual port and locally seeded or fixture-created test accounts.
 
-If the extension fails, fix the image. Do not comment the extension out of V15.
+## 8. Required tests
 
-The container is disposable. There is no down migration.
+Cover the 1.1–1.6 gates in CI. Ensure critical database suites fail when prerequisites are missing instead of silently skipping. Keep pure decimal tests independently runnable and run migrations before database suites.
 
-## 4. Deterministic Business Logic & `Decimal` Math Formulas (exact formulas, rounding rules, mapped Section 8 edge cases)
+Store captured provider responses under a test-only fixture directory and verify production does not read it. Include the NVIDIA SSE fixture from 1.4 and verify auth with test-signed credentials through the real middleware. Check exact SQL `NUMERIC` addition and the unchanged pure tests. Keep CI free of real provider credentials.
 
-No new formula. The harness locks 1.1 and 1.2:
+## 9. Verification and sign-off
 
-1. Post two amounts `0.1000` and `0.2000` through `TransactionService`.
-2. Debit sum and credit sum equal each transaction amount at scale 4.
-3. `SELECT (0.1000::numeric(18,4) + 0.2000::numeric(18,4))` is `0.3000`.
-4. Lines `10.0000` debit and `9.9999` credit roll back. The entry row is absent.
+Run `npm run db:generate`, `npm run db:migrate`, `npm run lint`, `npm test`, `npm run build`, and `npm run test:e2e -- e2e/login.spec.ts e2e/dashboard.spec.ts e2e/approvals.spec.ts` once the spec exists. Record CI results and any tests requiring deployment-specific verification before Phase 2 review.
 
-`abortsWhenQuantityScaleExceedsSix` asserts `scale(1.1234567::numeric) > 6` and that the V15 SQL file contains the `RAISE EXCEPTION` for quantity scale.
-
-Do not create empty tests for edges 1 through 18. Their files are named in the blueprint and are created in those phases.
-
-## 5. API Contracts & Runtime Validation (exact routes, HTTP methods, auth/CSRF/SSRF rules, Zod schemas, error codes)
-
-No new product route.
-
-`scripts/live-smoke.mjs`:
-
-- If `NVIDIA_API_KEY` is unset, print `live-smoke skipped: NVIDIA_API_KEY not set` and exit 0.
-- If set, `GET http://127.0.0.1:${PORT:-8081}/api/health` with a 3 second timeout. Connection refused: print skip and exit 0. HTTP 200: exit 0. HTTP 5xx: exit 1.
-- Do not print the key. Do not call NVIDIA. The default port is Spring's 8081, not the old Express port.
-
-CI sets `FT_PG_TEST=true` and does not set `NVIDIA_API_KEY`. `MockMvc` tests sign a JWT with the test secret. They do not `permitAll` the API.
-
-CSRF tests from 1.3 still run.
-
-## 6. HITL Checkpoints & AI Integration Contracts (risk tier, diff payload, approval handler, citations if applicable)
-
-On the `pg` profile, `HitlGateTest` proposes Tier 2 `BUILD_EXECUTION`, approves, and asserts journal line count is 0, audit events are `PROPOSED` and `APPROVED`, and an update of `hitl_audit_log` does not change `event`.
-
-A test reads `AiController` or `NvidiaClient` source and fails if the model string is not `meta/llama-3.3-70b-instruct`.
-
-A test fails if any file under `backend/src/main` contains `src/test/resources/fixtures`.
-
-## 7. Frontend UI & UX Spec (exact routes/components, Dark & Light theme rules, single loader state, empty/error states, no em dashes)
-
-No new UI. Run `e2e/login.spec.ts`, `e2e/dashboard.spec.ts`, and `e2e/approvals.spec.ts` against Vite plus Spring.
-
-Do not restyle. Do not add MSW to the Vite bundle. The fixtures README says browser tests hit the real dev server.
-
-## 8. Mandatory Test Plan (unit/property tests, real-PG integration tests, HTTP fixture files for external APIs, Playwright E2E journeys)
-
-### Unit
-
-`mvn test` with `FT_PG_TEST` unset stays green on H2. New PostgreSQL classes use `@EnabledIfEnvironmentVariable(named = "FT_PG_TEST", matches = "true")`.
-
-### Property
-
-The 1.1 and 1.2 property tests still run under Surefire without Docker.
-
-### Real PostgreSQL
-
-`NumericPrecisionMigrationTest`, journal backfill, vault roundtrip with the test key `0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` only in test properties, and the HITL audit-rule test.
-
-### HTTP fixtures
-
-`backend/src/test/resources/fixtures/nvidia-chat-chunk.txt` from 1.4 still parses. The README states runtime code must not read the folder.
-
-### Playwright
-
-Commands in section 9. No MSW.
-
-## 9. Verification Commands & 100% Sign-Off Checklist
-
-```bash
-cd backend && mvn -B test
-cd backend && FT_PG_TEST=true mvn -B test -Dtest=NumericPrecisionMigrationTest,HitlGateTest
-npm run lint -w packages/frontend
-node scripts/live-smoke.mjs
-npm run docs:pdf
-test ! -d server
-```
-
-Checklist:
-
-- [ ] Image `pgvector/pgvector:pg16` applies V15 through V19.
-- [ ] An unbalanced journal cannot commit.
-- [ ] `0.1000 + 0.2000` equals `0.3000` as `numeric`.
-- [ ] HITL approve adds no journal line.
-- [ ] `hitl_audit_log` update is a no-op.
-- [ ] H2 tests pass with `FT_PG_TEST` unset.
-- [ ] Production sources do not read the fixture folder.
-- [ ] `live-smoke` does not fail when the key or the server is absent, and it does not print secrets.
-- [ ] `server/` is absent.
-- [ ] `docs:pdf` still writes a non-empty PDF.
-- [ ] Phase 2 files were not created.
-
-Phase 1 is signed off only when this checklist is true and the user accepts it. The next prompt generation is `docs/prompts/phase-02/`, then `npm run docs:pdf`.
-
-Stop.
+Also run `npm run docs:pdf` and check that it produces a non-empty PDF. Record skipped optional live checks separately from required CI gates.

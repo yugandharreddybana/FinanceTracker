@@ -1,216 +1,49 @@
 # Sub-Phase 1.6 — HITL queue, model registry, and approvals inbox
 
-**Depends on:** Sub-Phase 1.5 signed off. The browser calls Spring only. `server/` is gone.
-**Flyway:** `V18__hitl_and_model_registry.sql`, `V19__document_chunks.sql`
-**Does not start:** Chatbot rewrite, trade execution, document parsing, applying proposals to the ledger.
+Read [the Phase 1 master prompt](PHASE_01_MASTER.md) and [the master build plan](../../MASTER_BUILD_PLAN.md). Start after the 1.5 gate is verified. Apply only the missing work for this sub-phase.
 
-## 1. Objective & Exact Scope Boundaries (IN scope vs OUT of scope)
+## 1. Objective and scope
 
-### In scope
+Build human-in-the-loop (HITL) proposals, atomic decisions, append-only audit, a read-only model registry, and `/app/approvals`. Reserve embeddings infrastructure for later producers.
 
-- Create `hitl_action_queue`, append-only `hitl_audit_log`, `ai_model_registry` with six seed rows, and empty `document_chunks`.
-- `HitlService.propose` and decision endpoints on Spring. Tier 2 approve records the decision and does not call `JournalService`.
-- Page `/app/approvals` calling `VITE_API_URL` with the CSRF header.
-- Sidebar entry.
-- Registry seed only. `AiController` keeps `meta/llama-3.3-70b-instruct`.
+## 2. Repository entry points
 
-### Out of scope
+Inspect `server/routes/finance.ts`, `server/services/audit.ts`, `server/app.ts`, `prisma/schema.prisma`, `prisma/sql/constraints.sql`, `src/services/api.ts`, `src/App.tsx`, `src/components/AuditLogPage.tsx`, and existing app navigation. Add a scoped Express router/service, typed frontend integration, and `src/components/ApprovalsPage.tsx`.
 
-- Auto-applying any financial proposal.
-- `GET /api/ai/preflight` (Phase 9).
-- Inserting document chunks or an HNSW index.
-- Setting `embedding_dimensions`. Leave it null.
+## 3. Database and migration
 
-## 2. Existing Files to Inspect/Modify & New Files to Create (exact verified file paths)
+Use blueprint §§3.4–3.5 for tables, checks, indexes, append-only SQL rules and six seed rows. Add forward Prisma migrations. Seed by unique role without overwriting edits. Verify pgvector is installed and visible to the migration connection. Map the unspecified vector column with Prisma `Unsupported("vector")`, using migration SQL and parameterized SQL when a future phase needs it. Leave dimensions null, chunks empty, and HNSW for Phase 9.
 
-### Inspect
+Keep the original document-chunk uniqueness target scoped to source type, source ID and chunk index. Confirm how source IDs are namespaced before adding any tenant-specific change to this key. Before any manual rollback, protect the queue and its audit history. Keep the shared pgvector extension installed.
 
-- `backend/src/main/resources/db/migration/V2__audit_idempotency_budget_period.sql` (rule pattern)
-- `backend/src/main/java/com/financetracker/model/AuditLog.java`
-- `backend/src/main/java/com/financetracker/controller/AuditLogController.java`
-- `packages/frontend/src/components/AuditLogPage.tsx`
-- `packages/frontend/src/components/Sidebar.tsx`
-- `packages/frontend/src/App.tsx`
-- `packages/frontend/src/components/PageStates.tsx`
-- `packages/frontend/src/types.ts`
-- `packages/frontend/src/services/api.ts`
-- `packages/frontend/src/lib/csrf.ts`
-- `docs/MASTER_BUILD_PLAN.md` sections 1.5, 3.4, and 3.5
+## 4. Deterministic behavior
 
-### Modify
+Insert `PENDING` and `PROPOSED` audit together. An owner-scoped conditional update on `PENDING` and its audit insert share one transaction, so concurrent decisions cannot both succeed. Edit accepts full replacement JSON and computes `{ changed: [{ path, before, after }] }` server-side. Reject records an optional reason of up to 500 characters. Reserve `EXPIRED` for later scheduling. Validate decimal fields using 1.1; the decision service performs no financial calculation or journal posting.
 
-- `Sidebar.tsx`: add Approvals in the Workspace section.
-- `App.tsx`: render the page for tab `approvals`.
-- `types.ts`: add `HitlAction` and `HitlStatus`.
+Set `decided_at` and `decided_by` on each decision and audit the matching `APPROVED`, `EDITED_APPROVED`, or `REJECTED` event. Compute scalar-leaf diffs and validate proposal money fields `amount`, `price`, `quantity`, and `rate` for both original and edited proposals.
 
-### Create
+## 5. API and validation
 
-- `backend/src/main/resources/db/migration/V18__hitl_and_model_registry.sql`
-- `backend/src/main/resources/db/migration/V19__document_chunks.sql`
-- `backend/src/main/java/com/financetracker/hitl/HitlAction.java`
-- `backend/src/main/java/com/financetracker/hitl/HitlAuditEntry.java`
-- `backend/src/main/java/com/financetracker/hitl/AiModelRegistryEntry.java`
-- `backend/src/main/java/com/financetracker/hitl/HitlService.java`
-- `backend/src/main/java/com/financetracker/hitl/HitlController.java`
-- `backend/src/main/java/com/financetracker/hitl/DocumentChunk.java`
-- `packages/frontend/src/components/ApprovalsPage.tsx`
-- `packages/frontend/src/services/hitlService.ts`
-- `backend/src/test/java/com/financetracker/hitl/HitlGateTest.java`
+Cookie auth and Zod validation on all routes. CSRF on mutations. Under `/api/finance/hitl`, `GET /` filters by status and returns `{ actions }`, `GET /:id` includes audit, `POST /` creates a proposal, and `POST /:id/approve`, `/edit`, `/reject` return the new status. `GET /api/finance/ai/models` returns the six registry rows. Use 400 for invalid inputs, 401 for missing auth, 404 for missing or foreign actions, and 409 for a repeated decision. Bound proposal JSON to 32 KiB. Accept the eight checkpoint names in blueprint §1.5 and validate the risk tier against the policy, not solely client input.
 
-`hitlService.ts` uses `getApiBase()` and the CSRF helper. It does not call a second host.
+Use `hitl_` IDs with 1–40 characters from `[A-Za-z0-9._-]` after the prefix. Proposal and decision responses include the ID and status, with the computed diff on edit. Preserve the error bodies `Tier 0 is not queued`, `Action is not pending`, `Proposal is too large`, and `Proposal money field is not a decimal string` in the normal error envelope.
 
-## 3. Database Schema & Reversible Migration Spec (exact SQL DDL, constraints, indexes, zero-loss migration checks)
+## 6. HITL and AI
 
-V18 is the DDL in blueprint section 3.4, plus the six seed rows and the append-only rules:
+Tier 0 stays out of the queue. Tiers 1 and 2 require a human decision in Phase 1. Audit includes cited calculation and record IDs. Registry seeds stay inactive until Phase 9. Preserve the runtime model. Provide an authenticated inbox form to create a real `BUILD_EXECUTION` test proposal with a note.
 
-```sql
-INSERT INTO finance_app.ai_model_registry (role, slug, fallback_slug) VALUES
-    ('FAST_ROUTER', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'perplexity-ai/perplexity-decider-v1.3'),
-    ('DEEP_REASONER', 'moonshotai/kimi-k3.1-pro', 'nvidia/nemotron-3-ultra-550b-a55b'),
-    ('DOC_PARSER', 'nvidia/nemotron-3.5-parse', NULL),
-    ('VISION_ANALYZER', 'nvidia/nemotron-3.5-super-vl-120b-a12b', NULL),
-    ('EMBEDDER', 'nvidia/nemotron-3.5-embed-8b', NULL),
-    ('RERANKER', 'nvidia/nemotron-3.5-rerank-8b', NULL)
-ON CONFLICT (role) DO NOTHING;
-```
+## 7. Frontend behavior
 
-Create rules `no_update_hitl_audit_log` and `no_delete_hitl_audit_log` with the same `pg_rules` existence check V2 uses.
+Add Approvals to the existing Workspace navigation. Default to Pending and provide Approved and Rejected filters. Display proposals, citations, audit history, and decision controls. Reuse the app's loading, empty, error, retry, and theme patterns. Redact sensitive keys recursively before display and keep secrets out of persisted proposal payloads.
 
-V19 is blueprint section 3.5. Raise if the `vector` extension is missing.
+Use the copy “Approvals”, “Nothing is applied to your accounts until you approve it.”, “No calculation cited”, and “That edit is not valid JSON”. The empty state uses “No approvals” and “Proposals from imports and the assistant will wait here.” Render pretty JSON and use `ClipboardCheck` in Workspace navigation. Match the audit page’s light and dark borders, disable decisions while a request is pending, and omit CSRF headers on reads. Redact keys matching `/password|secret|token|plaintext/i`.
 
-No HNSW index. `embedding` stays an unspecified `vector`.
+## 8. Required tests
 
-Rollback: drop rules and tables only if the queue is empty or you have exported it. Do not drop `vector`.
+On PostgreSQL verify append-only rules, two competing decisions, rollback when audit fails, owner isolation, six seeded roles, and zero journal/finance side effects. Add Playwright coverage for empty inbox, a real proposal, invalid edit, and a successful decision.
 
-## 4. Deterministic Business Logic & `Decimal` Math Formulas (exact formulas, rounding rules, mapped Section 8 edge cases)
+Verify an unchanged or single-leaf edit reports the expected diff. Exercise randomized flat JSON objects and the no-op effect of direct audit UPDATE and DELETE attempts.
 
-No money math. If `proposal_json` contains `amount`, `price`, `quantity`, or `rate`, validate it with the Phase 1.1 decimal patterns. Invalid: 400 `{ "error": "Proposal money field is not a decimal string" }`. Do not evaluate the amount.
+## 9. Verification and sign-off
 
-**Propose.** Insert `PENDING`, audit event `PROPOSED`. `riskTier` 0 returns 400 `{ "error": "Tier 0 is not queued" }`.
-
-**Approve.** Status must be `PENDING`. Set `APPROVED`, `decided_at`, `decided_by`. Audit `APPROVED`. Do not call `JournalService`.
-
-**Edit.** Full replacement JSON. Java walks scalar leaves and stores `diff_json` as `{ "changed": [ { "path", "before", "after" } ] }`. Status `EDITED_APPROVED`. Still no journal post.
-
-**Reject.** Status `REJECTED`. Optional `reason` max 500 characters goes in the audit payload.
-
-**Expire.** No cron. The status value exists for Phase 10.
-
-A foreign id is 404, not 403.
-
-Section 8 edges are not implemented. Later phases enqueue them through this service.
-
-## 5. API Contracts & Runtime Validation (exact routes, HTTP methods, auth/CSRF/SSRF rules, Zod schemas, error codes)
-
-Cookie session plus CSRF on mutations, as in Sub-Phase 1.3. Bean Validation on the bodies. No Zod.
-
-| Method | Path | Success | Errors |
-|---|---|---|---|
-| GET | `/api/finance/hitl?status=PENDING` | `{ "actions": [] }` | 400 bad status, 401 |
-| GET | `/api/finance/hitl/{id}` | action plus `audit` | 404 |
-| POST | `/api/finance/hitl` | `{ "id", "status": "PENDING" }` | 400 |
-| POST | `/api/finance/hitl/{id}/approve` | `{ "id", "status": "APPROVED" }` | 409 `{ "error": "Action is not pending" }` |
-| POST | `/api/finance/hitl/{id}/edit` | `{ "id", "status": "EDITED_APPROVED", "diff": {} }` | 400, 409 |
-| POST | `/api/finance/hitl/{id}/reject` | `{ "id", "status": "REJECTED" }` | 409 |
-| GET | `/api/finance/ai/models` | six rows, read only | 401 |
-
-Checkpoints: `DOCUMENT_INGESTION`, `CHAT_WRITE`, `EXPENSE_RULE`, `TRADE_EXECUTION`, `AI_CALIBRATION`, `RULES_FRESHNESS`, `PLAN_MUTATION`, `BUILD_EXECUTION`.
-
-`proposal` max 32kb or 400 `{ "error": "Proposal is too large" }`. Ids match `^hitl_[A-Za-z0-9._-]{1,40}$` and the existing id pattern used by other controllers (`^[A-Za-z0-9._-]{1,100}$`).
-
-No SSRF on these routes.
-
-## 6. HITL Checkpoints & AI Integration Contracts (risk tier, diff payload, approval handler, citations if applicable)
-
-This sub-phase is the gate.
-
-| Checkpoint | Phase 1 behavior |
-|---|---|
-| All eight values | Can be proposed and decided |
-| Apply handler | None. Status and audit only |
-| Tier 2 | Cannot be inserted as `APPROVED` |
-| Tier 0 | Rejected at propose |
-| Tier 1 | Nothing auto-applies |
-
-Audit payload includes `citedCalcIds` and `citedRecordIds`. Empty arrays render as "No calculation cited".
-
-The page includes a small form that POSTs a real `BUILD_EXECUTION` proposal `{ "note": "<text>" }`. That is a human test of the inbox, not a ledger post. Do not seed a sample row in `ApprovalsPage.tsx`. Do not add one in `DemoSampleDataSeeder` either. Empty is the default.
-
-`AiController` is not called from this page.
-
-## 7. Frontend UI & UX Spec (exact routes/components, Dark & Light theme rules, single loader state, empty/error states, no em dashes)
-
-Route: `/app/approvals` via the `App.tsx` tab switch.
-
-- Title "Approvals". Subtitle "Nothing is applied to your accounts until you approve it."
-- Chips: Pending, Approved, Rejected. Default Pending.
-- Detail shows proposal JSON in a `<pre>`, cited ids or "No calculation cited", and Approve, Reject, and Edit and approve.
-- Edit is a textarea of pretty JSON. Invalid JSON shows "That edit is not valid JSON" and does not call the API.
-- Loader: one `PageStates` skeleton. Decision buttons disable while the request is in flight.
-- Empty: title "No approvals", description "Proposals from imports and the assistant will wait here."
-- Error: `PageStates` banner with the server `error` string and retry.
-- Dark and light: `border-slate-200` and `dark:border-slate-700`, matching `AuditLogPage.tsx`.
-- No em dash.
-- Before display, replace object keys matching `/password|secret|token|plaintext/i` with `"redacted"`.
-- Sidebar label "Approvals" in Workspace. Icon `ClipboardCheck` from `lucide-react`.
-- GET does not send CSRF. Decisions do.
-
-## 8. Mandatory Test Plan (unit/property tests, real-PG integration tests, HTTP fixture files for external APIs, Playwright E2E journeys)
-
-### Unit
-
-`HitlGateTest`:
-
-- Tier 0 propose fails validation.
-- Approve on a non-pending action is the 409 error.
-- Diff of `{ "a": "1" }` to `{ "a": "2" }` is one path `a`.
-- Approve does not call `JournalService` (pass a test double that lives in `src/test`).
-
-Proposal `{ "amount": "1.2.3" }` is rejected. `{ "amount": "10.5000" }` is accepted and still does not post.
-
-### Property
-
-30 random flat JSON objects. One key change shows that path once.
-
-### PostgreSQL
-
-When `FT_PG_TEST=true`, propose and approve, then `UPDATE finance_app.hitl_audit_log` leaves the row unchanged, and `journal_lines` gains zero rows.
-
-### HTTP fixtures
-
-None. A unit test asserts the seed SQL file contains each of the six role names.
-
-### Playwright
-
-`e2e/approvals.spec.ts`:
-
-1. Log in with `e2e/helpers/demo-session.ts` against Spring.
-2. Open `/app/approvals`.
-3. Expect "No approvals".
-4. Submit the note form. Expect the title.
-5. Approve it. Pending list drops it.
-6. Open Approved. Expect the title.
-7. Open transactions. The note must not appear as a new merchant.
-
-## 9. Verification Commands & 100% Sign-Off Checklist
-
-```bash
-cd backend && mvn -B test -Dtest=HitlGateTest,SecretVaultTest,JournalBalanceTest
-npm run lint -w packages/frontend
-npx playwright test e2e/approvals.spec.ts --project=chromium
-```
-
-Checklist:
-
-- [ ] Six registry rows match the blueprint.
-- [ ] `AiController` model string is unchanged.
-- [ ] Audit rules make updates a no-op.
-- [ ] Tier 2 approve writes no `journal_lines`.
-- [ ] Inbox has loading, empty, and error states in both themes.
-- [ ] CSRF header is sent on approve.
-- [ ] No em dash in `ApprovalsPage.tsx`.
-- [ ] `document_chunks` has no rows and no HNSW index.
-- [ ] The page calls `VITE_API_URL`, not a deleted middleware.
-- [ ] `server/` is still absent.
-
-Stop. Wait for approval before Sub-Phase 1.7.
+Run `npm run db:migrate` on disposable pgvector PostgreSQL, `npm run lint`, `npm test`, and `npm run test:e2e -- e2e/approvals.spec.ts` after adding the spec. Sign off with audit, concurrency and ledger evidence.

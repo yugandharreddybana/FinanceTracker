@@ -1,9 +1,8 @@
 /**
- * Compiles the Step 0 plan markdown into docs/MASTER_BUILD_PLAN.pdf.
+ * Compiles the current plan and execution prompts into docs/MASTER_BUILD_PLAN.pdf.
  *
  * Sources, in order:
  *   docs/MASTER_BUILD_PLAN.md
- *   docs/audit/EXISTING_APP_AUDIT.md
  *   docs/prompts/**\/*.md (stable path sort)
  *
  * Uses the Playwright package already declared at the repo root and the
@@ -36,7 +35,6 @@ function sourceFiles(): string[] {
   );
   return [
     path.join(ROOT, "docs", "MASTER_BUILD_PLAN.md"),
-    path.join(ROOT, "docs", "audit", "EXISTING_APP_AUDIT.md"),
     ...prompts,
   ];
 }
@@ -262,7 +260,7 @@ function buildHtml(files: string[]): string {
 <body>
 <section class="cover">
   <h1>FinanceTracker Master Build Plan</h1>
-  <p class="meta">Step 0 architecture blueprint, existing-app audit, and Phase 1 execution prompts. Generated from the markdown sources in this repository. Phase 1.1 is not started.</p>
+  <p class="meta">React, Express, and Prisma architecture blueprint and Phase 1 execution prompts. Generated from the current Markdown sources.</p>
 </section>
 <section class="toc">
   <h1>Contents</h1>
@@ -282,7 +280,11 @@ async function main() {
     }
   }
   const html = buildHtml(files);
-  if (!html.includes("<table>") || !html.includes("Existing App Audit") || !html.includes("Sub-Phase 1.1")) {
+  const requiredSections = ["Master Build Plan", "Phase 1 Master Prompt"];
+  for (let subphase = 1; subphase <= 7; subphase++) {
+    requiredSections.push(`Sub-Phase 1.${subphase}`);
+  }
+  if (!html.includes("<table>") || requiredSections.some((heading) => !html.includes(heading))) {
     console.error("HTML compiler dropped a required section.");
     process.exit(1);
   }
@@ -298,7 +300,7 @@ async function main() {
     printBackground: true,
     displayHeaderFooter: true,
     headerTemplate:
-      '<div style="font-size:8px;width:100%;padding:0 12mm;color:#526174;font-family:Arial,sans-serif;">FinanceTracker Master Build Plan <span style="float:right">Step 0</span></div>',
+      '<div style="font-size:8px;width:100%;padding:0 12mm;color:#526174;font-family:Arial,sans-serif;">FinanceTracker Master Build Plan</div>',
     footerTemplate:
       '<div style="font-size:8px;width:100%;padding:0 12mm;color:#526174;font-family:Arial,sans-serif;"><span>docs/MASTER_BUILD_PLAN.pdf</span><span style="float:right">Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>',
     margin: { top: "16mm", bottom: "14mm", left: "12mm", right: "12mm" },

@@ -298,7 +298,11 @@ export async function updateTransaction(userId: string, id: string, input: Recor
       if (existingEntry) {
         await tx.journalEntry.update({
           where: { id: existingEntry.id },
-          data: { sourceTypeOrig: existingEntry.sourceType, sourceType: "TRANSACTION_SUPERSEDED" },
+          data: {
+            sourceTypeOrig: existingEntry.sourceType,
+            sourceType: "TRANSACTION_SUPERSEDED",
+            reversalOf: existingEntry.id
+          }
         });
         await reverseEntry(tx, userId, existingEntry.id, id, `Superseded by update of ${id}`);
       }
@@ -346,7 +350,11 @@ export async function deleteTransaction(userId: string, id: string): Promise<voi
       if (existingEntry) {
         await tx.journalEntry.update({
           where: { id: existingEntry.id },
-          data: { sourceTypeOrig: existingEntry.sourceType, sourceType: "TRANSACTION_SUPERSEDED" },
+          data: {
+            sourceTypeOrig: existingEntry.sourceType,
+            sourceType: "TRANSACTION_SUPERSEDED",
+            reversalOf: existingEntry.id
+          }
         });
         await reverseEntry(tx, userId, existingEntry.id, id, `Reversed on delete of ${id}`);
       }

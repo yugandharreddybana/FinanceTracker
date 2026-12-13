@@ -1,86 +1,54 @@
 # Master Build Plan
 
-**Product:** Unified Personal Finance Ecosystem (one-stop financial command center)
-**Repository:** FinanceTracker
-**Plan version:** Step 0, 2026-12-12, revised the same day to remove the Express middleware. Grounded in `docs/audit/EXISTING_APP_AUDIT.md` section 12.
-**Status:** HITL pause. Phase 1.1 is not started.
+**Product** Unified Personal Finance Ecosystem
 
-This file is the architecture blueprint. Copy-paste execution prompts for Phase 1 live in `docs/prompts/phase-01/`. Prompts for Phases 2–11 are generated at the previous phase sign-off, against the files that exist then, and this PDF is rebuilt.
+**Repository** FinanceTracker
 
----
+**Revision** 2026-12-13, consolidated React, Express, and Prisma architecture
+
+**Status** Phase 1 in progress. The repo contains precision, ledger, auth, provider, and CI foundations. Validate each gate on the current branch before recording completion.
+
+Use the [Phase 1 master prompt](prompts/phase-01/PHASE_01_MASTER.md) to resume work. The earlier audit and Phase 1.1 verification report record historical implementation evidence. The current code, Prisma migrations, and this plan govern new work.
 
 ## 1. Executive architecture
 
 ### 1.1 Decisions
 
-**AD-01. Shell stays Vite through Phase 9.** The audited frontend is React 19 + Vite 6 + React Router 7 + Tailwind 4 + Recharts, deployed from `packages/frontend`. Rewriting it to Next.js before the ledger is correct would fork every page. New UI ships in the existing SPA. A Next.js App Router move is allowed only after a Tier 2 HITL approval on checkpoint `BUILD_EXECUTION`, with route-parity Playwright tests. Until that approval, Next.js is not a dependency.
+- **AD-01. React SPA.** Keep React 19, Vite, React Router, Tailwind, and Recharts in `src/`. Consider Next.js only at Phase 10.4 after `BUILD_EXECUTION` approval and route-parity evidence.
+- **AD-02. PostgreSQL.** Prisma models in `prisma/schema.prisma` map to `finance_app`. `DATABASE_URL` configures the existing client. Track schema changes in `prisma/migrations/`, including PostgreSQL-specific SQL for pgvector, checks, partial indexes, rules, and deferred triggers. Verify the direct migration connection on hosted deployments using a pooler.
+- **AD-03. Express is the application server.** Keep the shared Express app in `server/app.ts` and route/service modules in `server/`. Reuse Prisma transactions, shared decimal.js helpers and Zod for request validation. React sends credentialed same-origin API requests by default.
+- **AD-04. Deterministic finance.** Finance modules compute values with shared decimal utilities. Later phases store outputs and provenance in calculation records. Phase 1 preserves the current AI endpoints and `meta/llama-3.3-70b-instruct`.
+- **AD-05. Zero-loss migrations.** Add forward migrations to the existing Prisma history. Confirm deployed migration history before altering any baseline and verify data with row counts and exact sums.
+- **AD-06. Test boundaries.** Use disposable PostgreSQL and provider HTTP fixtures. Preserve the existing quote fallback until the Phase 5 provider replacement.
+- **AD-07. Reuse dependencies.** Use the installed decimal.js, Stripe SDK, Zod, Prisma, Node test runner, and Playwright. The PostgreSQL 16 pgvector CI service already exists. Evaluate `lightweight-charts` when candlesticks arrive in Phase 6.
 
-**AD-02. One datastore: Supabase PostgreSQL.** Schema `finance_app` is owned by Flyway under `backend/src/main/resources/db/migration/`. Runtime JDBC uses the Supabase transaction pooler (`DB_URL`, port 6543, `prepareThreshold=0`, `currentSchema=finance_app`). Flyway uses a direct connection (`DB_DIRECT_URL`, port 5432) because transaction-mode PgBouncer drops session state (`SET search_path`, advisory locks). Redis is not part of the target. Sessions, rate limits, job locks, and the TTL cache are tables.
+### 1.2 Runtime
 
-**AD-03. Two runtimes only.** React in `packages/frontend` calls Spring Boot in `backend/` over HTTPS. Spring Boot reads and writes Supabase. There is no Express process, no `proxyToBackend()`, and no `server/` directory after Sub-Phase 1.5. Money mutations, journals, HITL, vault, NVIDIA calls, Stripe, and quotes run in Java with `BigDecimal` and `RoundingMode.HALF_EVEN`. The React app uses `decimal.js` for display and input checks and never treats a money field as a `number`. JSON money is a string on the wire.
+```text
+Browser (React in src/)
+  -> /api/* -> Express createApp() in server/app.ts
+                 -> Prisma -> PostgreSQL 16 / finance_app
+                 -> configured provider HTTP APIs
 
-**AD-04. LLMs do not do arithmetic.** Every figure shown in the UI or placed in a prompt comes from `finance_app.calculation_runs` or from a column written by Java. Forecast and tax numbers stay on the existing endpoints until Phases 8 and 9 replace the arithmetic. Phase 1.4 moves those endpoints from `server/routes/ai.ts` into `AiController` without changing the model string `meta/llama-3.3-70b-instruct`. Phase 9 changes that string and `CLAUDE.md` together.
-
-**AD-05. Zero-loss migrations.** Flyway versions after V14 only add columns, add tables, or widen numeric types. Drops wait until the replacement phase has signed off and a row-count check matches. Each migration raises if a checksum drifts.
-
-**AD-06. No new runtime mocks.** Tests use PostgreSQL and HTTP fixtures under `backend/src/test/resources/fixtures/`. The `NSE_MOCK` map is ported with the quote controller so the investments page keeps working, then removed from the production profile in Phase 5. Do not add another catalog like it.
-
-**AD-07. Dependencies allowed only where the tree cannot do the job.**
-
-| Package | Where | Why |
-|---|---|---|
-| `decimal.js` | `packages/frontend/` in Phase 1.1 | No fixed-precision decimal library is installed. Backend math is `BigDecimal`, which is already in the JDK. |
-| `com.stripe:stripe-java` | `backend/pom.xml` in Phase 1.4 | Stripe is Node-only today. The webhook has to move with the middleware deletion. |
-| `spring-boot-starter-webflux` | `backend/pom.xml` in Phase 1.4, client only | `WebClient` calls NVIDIA and Alpha Vantage. The HTTP server stays Spring MVC. `SseEmitter` is already in `spring-boot-starter-web`. |
-| `lightweight-charts` | `packages/frontend/` in Phase 6 | Recharts cannot draw candlesticks. Not added before Phase 6. |
-| Testcontainers PostgreSQL | `backend/` test scope in Phase 1.7 | H2 does not implement deferred constraint triggers or `NUMERIC` the way PostgreSQL does. |
-
-Request bodies are checked with Jakarta Bean Validation (`spring-boot-starter-validation` is already a dependency). There is no Node process left to host Zod.
-
-Python is not introduced.
-
-### 1.2 Runtime after Phase 1
-
-```
-Browser Vite SPA :5174  (Vercel in production)
-  VITE_API_URL = Spring origin, https in production
-  credentials: include
-  cookies: auth_token, refresh_token (HttpOnly)
-           csrf_token (readable, copied to X-CSRF-Token)
-  Production cookies: SameSite=None; Secure
-  Localhost cookies: SameSite=Lax
-        |
-        |  no Vite proxy, no Express
-        v
-Spring Boot :8081  bind 0.0.0.0:$PORT
-  CORS: exact frontend origins, allowCredentials
-  BigDecimal HALF_EVEN
-  WebClient -> NVIDIA NIM (key only on this process)
-  SseEmitter for /api/ai/chat-stream and /api/finance/mcp/sse
-  Flyway via DB_DIRECT_URL (direct 5432)
-  Hikari via DB_URL (transaction pooler 6543)
-        |
-        v
-Supabase PostgreSQL schema finance_app
-  pgvector enabled
+Local / Railway / Docker: appServer.ts
+  Development mounts Vite middleware. Production serves dist/.
+  This entry point starts demo bootstrap and schedulers.
+Vercel: vercel.json serves dist/ and api/[...path].ts exports the same Express app.
 ```
 
-`JAVA_ALLOWED_ORIGINS` becomes the browser origins (`http://localhost:5174` and the Vercel URL), not `http://localhost:4000`.
+`npm run dev` uses port 3000 unless `PORT` overrides it. `npm run build` generates Prisma Client, bundles the SPA, and compiles the Node server. `npm start` serves the compiled standalone app. The existing `VITE_MIDDLEWARE_URL` name is an optional Express origin override. Validate cookie and streaming behavior for any deployment using a separate origin.
 
-### 1.3 Module map (where it lands)
+### 1.3 Module map
 
-| Module | Phase | Builds on |
-|---|---|---|
-| A Cash, payslips, ingest, transfers | 2 | Phase 1 journal |
-| D Cards, refunds, EMI, rewards | 3 | A + bank_accounts |
-| F Subscriptions, trials, e-mandates | 4 | recurring_payments rows |
-| B Investments, FIFO, XIRR | 5 | investments rows |
-| C Trade engine | 6 | B prices, HITL tier 2 |
-| E Insurance | 7 | vault, HITL ingestion, pgvector |
-| G Goals + H Loans/tax | 8 | journal, lots, policies |
-| AI router, chatbot, traces | 9 | calculation_runs, HITL |
-| I Dashboard, alerts, backups | 10 | all modules |
-| Self-improving grader | 11 | C + HITL checkpoint 5 |
+| Responsibility | Entry points |
+|---|---|
+| SPA shell and screens | `src/App.tsx`, `src/components/` |
+| HTTP and credentials | `src/services/api.ts`, `server/app.ts`, `server/middleware/` |
+| Decimal math and transport | `shared/money.ts`, `server/lib/moneyInput.ts`, `src/lib/money.ts` |
+| Finance and ledger | `server/routes/finance.ts`, `server/services/ledger.ts`, `server/services/resources.ts` |
+| Auth and vault work | `server/routes/auth.ts`, `server/lib/cookies.ts`, `server/lib/secretBox.ts` |
+| Integrations | `server/routes/ai.ts`, `server/routes/billing.ts`, `server/routes/investment.ts`, `server/services/mail.ts` |
+| Schema and integration tests | `prisma/schema.prisma`, `prisma/migrations/`, `server/test/`, `e2e/` |
 
 ### 1.4 Chatbot flow (Phase 9 behavior, contract frozen now)
 
@@ -92,12 +60,12 @@ Two surfaces, one pipeline:
 Pipeline, in order, no step skipped:
 
 1. **Intent.** `FAST_ROUTER` returns a Zod object: modules, read tools, whether a write is requested, risk tier. On router failure, use `DEEP_REASONER` once, then refuse.
-2. **Deterministic pass.** Java builds `VerifiedFinancialContext`: calculation ids, record ids, as-of timestamps, and the string `"missing"` for absent inputs. The model does not receive unrounded floats.
+2. **Deterministic pass.** The TypeScript service builds `VerifiedFinancialContext`: calculation ids, record ids, as-of timestamps, and the string `"missing"` for absent inputs. The model does not receive unrounded floats.
 3. **External research.** Only if the intent needs a fact not in the database. Fetcher uses the SSRF allowlist from Phase 1.3. Each hit stores URL, retrieved-at, and content hash.
 4. **Synthesis.** `DEEP_REASONER` may quote only ids and URLs from steps 2 and 3. Tools that write return a HITL proposal, not a committed row.
-5. **Validator.** A Java checker scans the answer for numbers. Every number must equal a `calculation_runs.result_json` value or a cited external figure. On mismatch the user sees a refusal plus the missing id. The draft is stored, not shown as fact.
+5. **Validator.** A TypeScript checker scans the answer for numbers. Every number must equal a `calculation_runs.result_json` value or a cited external figure. On mismatch the user sees a refusal plus the missing id. The draft is stored, not shown as fact.
 
-Stream: `POST /api/ai/chat-stream` returns `text/event-stream` from an `SseEmitter`. Events: `trace`, `token`, `card`, `hitl`, `error`, `done`. Phase 1.4 preserves the current event behavior while moving the handler off Express. Phase 9 adds the structured events if the ported stream is still a raw token pipe. The NVIDIA key never reaches the browser.
+Stream: `POST /api/ai/chat-stream` returns `text/event-stream` from Express. Events: `trace`, `token`, `card`, `hitl`, `error`, `done`. Phase 1.4 verifies the existing stream contract. Phase 9 adds any missing structured events. The NVIDIA key never reaches the browser.
 
 `GET /api/ai/preflight` (Phase 9) calls NVIDIA `GET /v1/models`, compares slugs in `ai_model_registry`, and returns per-role `ok | fallback | down`. The UI offers a one-click fallback that writes the registry through a Tier 1 HITL item.
 
@@ -107,7 +75,7 @@ Memory: `ai_episodic_memory` stores summaries and record ids. A fresh-data rule:
 
 ### 1.5 HITL governance flow
 
-Tables `hitl_action_queue` and `hitl_audit_log` (Phase 1.6). UI: `/app/approvals` calling Spring directly, and from Phase 9 an inline card in the chat stream.
+Tables `hitl_action_queue` and `hitl_audit_log` (Phase 1.6). UI: `/app/approvals` using the Express API, and from Phase 9 an inline card in the chat stream.
 
 Risk tiers:
 
@@ -128,41 +96,23 @@ Checkpoint enum (stored value):
 | 5 | `AI_CALIBRATION` | 2 | Phase 11 |
 | 6 | `RULES_FRESHNESS` | 2 | Phase 11 rules monitor, Phase 4 mandate thresholds |
 | 7 | `PLAN_MUTATION` | 2 | Phase 8 goals and tax regime choice |
-| 8 | `BUILD_EXECUTION` | 2 | This program. Step 0 stops here |
+| 8 | `BUILD_EXECUTION` | 2 | Phase reviews |
 
-Decision API (Phase 1.6): `POST /api/finance/hitl/{id}/approve`, `/edit`, `/reject` on Spring. The React page calls `VITE_API_URL` with the CSRF header. Edit sends the full replacement JSON. Spring stores `diff_json` computed in Java. `hitl_audit_log` is append-only via PostgreSQL rules, same pattern as `audit_logs`.
+Decision API (Phase 1.6): `POST /api/finance/hitl/{id}/approve`, `/edit`, `/reject` on Express. The React page uses the existing API client and CSRF header. Edit sends full replacement JSON and the service stores its computed `diff_json`. `hitl_audit_log` is append-only via PostgreSQL rules, same pattern as `audit_logs`.
 
-Tier 2 approve re-checks ownership with Bean Validation, re-runs the deterministic calculator, and posts the journal. It does not trust numbers inside `proposal_json`. Phase 1.6's approve handler records the decision and does not post. Later phases register the poster.
+Tier 2 approve re-checks ownership and validates inputs with Zod, re-runs the deterministic calculator, and posts the journal. It does not trust numbers inside `proposal_json`. Phase 1.6's approve handler records the decision and does not post. Later phases register the poster.
 
-### 1.6 Existing app delta matrix
+### 1.6 Phase 1 starting point
 
-| Capability | Today | Target | Phase |
-|---|---|---|---|
-| Money type | `NUMERIC(15,2)`, JS `number` | `NUMERIC(18,4)` money, `NUMERIC(18,6)` units/NAV/FX, JSON strings | 1.1 |
-| Ledger | Single `transactions.amount` | Balanced journal + transaction header projection | 1.2 |
-| API hop | Browser to Express to Spring | Browser to Spring. `server/` deleted | 1.3, 1.4, 1.5 |
-| Sessions | Redis or RAM refresh tokens in Express | `refresh_sessions` hash in Supabase, set by Spring | 1.3 |
-| CSRF | None. Spring CSRF disabled | Double-submit cookie in Spring. `SameSite=None; Secure` in production | 1.3 |
-| Secret storage | `KEY_ENCRYPTION_SECRET` unused | `secret_vault` AES-256-GCM in Spring | 1.3 |
-| AI, Stripe, quotes | `server/routes/ai.ts`, `billing.ts`, `investment.ts` | `AiController` (`WebClient`, `SseEmitter`), `BillingController`, `QuoteController` | 1.4 |
-| HITL | None | Queue, audit, `/app/approvals` calling Spring | 1.6 |
-| Tests | `tsc`, H2 unit tests, Playwright UI | PostgreSQL 16 integration. No `server/test` | 1.7 |
-| Statement ingest | None | SHA-256 + opening/credits/debits/closing | 2.1 |
-| Payslips | Income source amount only | Gross-to-net lines | 2.2 |
-| Reimbursements | None | Split + counterparty | 2.3 |
-| Transfers / ATM | Could look like spend | Net-worth neutral postings | 2.4 |
-| Net-worth history | Client float estimate | Immutable snapshots | 2.5 |
-| Cards | `bank_accounts` credit columns | Vault, cycle, MAD/TAD, refunds, EMI, rewards | 3 |
-| Subscriptions | `recurring_payments` | Trials, FX, e-mandate flags | 4 |
-| Investments | Average price, mock quotes | Lots, XIRR, AMFI/Kite, CAS fallback | 5 |
-| Trading | None | Two-name engine, MIS/CNC charges, 15:05 IST | 6 |
-| Insurance | None | Policy vault, 80D, job-switch, nominees | 7 |
-| Loans / tax / goals | Simple loan + LLM tax page | Reset schedule, FY 2026-27 engine, goals | 8 |
-| AI | One model, LLM math | Six roles, five-stage pipeline, SSE | 9 |
-| Command center | Dashboard widgets | 8 sections, alerts, encrypted backup | 10 |
-| Calibration | None | Graders, rollback, 20-day paper gate | 11 |
-
----
+| Area | Present in the repository | Gate |
+|---|---|---|
+| Precision | Prisma decimal columns and shared money helpers | 1.1 verifies API and legacy data |
+| Ledger | Tables, deferred trigger, posting, reversal, backfill helper | 1.2 verifies posting paths and historical coverage |
+| Security | Credentialed cookies, CSRF, JWT rotation via token version, secret sealing | 1.3 closes durable session and vault gaps |
+| Integrations | Express AI, Stripe, quotes, mail, demo, MCP, and Smart Add | 1.4 verifies contract parity |
+| Runtime | Standalone server and Vercel adapter | 1.5 verifies route and deploy parity |
+| Approvals | Planned HITL queue, registry and inbox | 1.6 implements the gate |
+| CI | Node runner and pgvector PostgreSQL service | 1.7 verifies critical invariants in CI |
 
 ## 2. Precision rules
 
@@ -172,9 +122,9 @@ Tier 2 approve re-checks ownership with Bean Validation, re-runs the determinist
 | Quantity, NAV, FX | `NUMERIC(18,6)` | MF units, NAV, FX rate, share quantity | `HALF_EVEN` to scale 6 |
 | Rate (percentage points) | `NUMERIC(9,6)` | 8.500000 means 8.5 percent APR | `HALF_EVEN` to scale 6 |
 | Confidence | `NUMERIC(3,2)` | Model confidence 0.00–1.00 | Unchanged. Not money |
-| Intermediate | Java `MathContext(28, HALF_EVEN)` or decimal.js precision 28 | Products before the final round | Round only when writing a column or a `calculation_runs` output |
+| Intermediate | decimal.js precision 28 with `ROUND_HALF_EVEN` | Products before the final round | Round only when writing a column or a `calculation_runs` output |
 
-JSON money is a string matching `^-?\d{1,14}(\.\d{1,4})?$`. Quantity strings match `^-?\d{1,12}(\.\d{1,6})?$`. Jackson must read a numeric token with `getDecimalValue()` (exact token text) and must write `BigDecimal` as a JSON string. A `double` field is a defect.
+JSON money is a string matching `^-?\d{1,14}(\.\d{1,4})?$`. Quantity strings match `^-?\d{1,12}(\.\d{1,6})?$`. Validate strings before converting to decimal.js or Prisma decimals. Keep money out of JavaScript `number` arithmetic.
 
 Display: `formatCurrency` uses decimal.js, then `Intl` at the currency's minor units (INR 2, JPY 0, BHD 3). Display rounding does not write back.
 
@@ -196,17 +146,17 @@ sum(amount) FILTER (side = 'DEBIT') = sum(amount) FILTER (side = 'CREDIT')
 
 per `entry_id`, and every line on that entry shares `currency`. Amounts are `> 0`. Sign is the side, not the number.
 
-`investments.quantity` is `NUMERIC(15,8)` today. Narrowing to scale 6 is not lossless. Phase 1.1 aborts if any row has more than 6 digits after the decimal point, and lists the ids. It does not round those rows silently.
+For legacy `investments.quantity` at `NUMERIC(15,8)`, guard narrowing with `scale(trim_scale(quantity)) <= 6` and a precision-fit check. Report rows that fail before conversion.
 
 ---
 
 ## 3. Target PostgreSQL schema
 
-Schema: `finance_app`. Extensions: `vector` (pgvector). Existing V1–V14 tables remain. New objects start at Flyway **V15**.
+Use the `finance_app` schema defined in Prisma. The existing migrations establish the baseline and the journal. Add forward migrations for Phase 1 gaps and verify pgvector availability before creating embeddings.
 
-### 3.1 Phase 1 alters (V15, Sub-Phase 1.1)
+### 3.1 Precision baseline and upgrade checks (Sub-Phase 1.1)
 
-Money columns widened in place (`USING col::numeric(18,4)`):
+Money column targets for legacy upgrades (`USING col::numeric(18,4)`):
 
 - `bank_accounts.balance`, `credit_limit`, `min_payment`
 - `budgets.budget_limit`, `spent`, `rollover_amount`, `per_transaction_limit`
@@ -217,7 +167,7 @@ Money columns widened in place (`USING col::numeric(18,4)`):
 - `savings_goals.target`, `current_amount`
 - `transactions.amount`
 
-Rates widened (`USING col::numeric(9,6)`):
+Rate column targets for legacy upgrades (`USING col::numeric(9,6)`):
 
 - `bank_accounts.apr`
 - `loans.interest_rate`
@@ -230,103 +180,25 @@ Quantity, abort-if-not-representable, then:
 
 `audit_logs.timestamp`: if `data_type` is `character varying` or `text`, convert with `NULLIF(timestamp,'')::timestamptz`. If any row fails, raise. If already `timestamp with time zone`, skip.
 
-`CREATE EXTENSION IF NOT EXISTS vector` runs in V15. If the role lacks permission, Flyway fails on purpose. Enable `vector` in the Supabase project before applying V15.
+Verify pgvector on the target PostgreSQL instance. The baseline can continue when the extension is unavailable. Phase 1.6 requires it before creating `document_chunks`.
 
-Pre and post checks inside V15: for each altered money column, `count(*)` and `sum(col)` are equal before and after (sum compared at scale 4). A mismatch raises.
+Pre and post checks for legacy upgrades for each altered money column, `count(*)` and `sum(col)` are equal before and after (sum compared at scale 4). A mismatch raises.
 
-JSONB money inside `loans.payments` and `recurring_payments.history` is rewritten by a Java migrator invoked from a Flyway Java callback or a one-shot `ApplicationRunner` guarded by a `schema_flags` row, not by a lossy SQL cast. Each numeric field becomes a scale-4 string. Unparseable values abort and leave the transaction rolled back.
+Normalize `loans.payments` and `recurring_payments.history` money fields to scale-4 strings only if legacy values require it. Preserve exact numeric text with SQL or a transactional TypeScript backfill. Unparseable or unrepresentable values abort and roll back.
 
-Rollback (manual, not a Flyway version): reverse alters back to `NUMERIC(15,2)` only if every value still fits (`scale(col) <= 2` and `precision` fits). Otherwise refuse. Journal tables added later are dropped only if they contain zero rows, or if their backfill flag is cleared and the projection still matches `transactions`.
+For a manual rollback, reverse alters back to `NUMERIC(15,2)` only if every value still fits (`scale(col) <= 2` and `precision` fits). Otherwise refuse.
 
-### 3.2 Ledger (V16, Sub-Phase 1.2)
+### 3.2 Ledger (Sub-Phase 1.2)
 
-```sql
-CREATE TABLE finance_app.ledger_accounts (
-    id                  VARCHAR(64) PRIMARY KEY,
-    user_id             VARCHAR(255) NOT NULL,
-    code                VARCHAR(64) NOT NULL,
-    name                VARCHAR(255) NOT NULL,
-    account_class       VARCHAR(16) NOT NULL
-        CHECK (account_class IN ('ASSET','LIABILITY','EQUITY','INCOME','EXPENSE')),
-    currency            CHAR(3) NOT NULL,
-    linked_entity_type  VARCHAR(32),
-    linked_entity_id    VARCHAR(255),
-    is_system           BOOLEAN NOT NULL DEFAULT FALSE,
-    deleted             BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (user_id, code)
-);
+The existing shapes are defined by `prisma/migrations/20251212180001_journal_and_snapshots/migration.sql` and the corresponding Prisma models. The migration creates `ledger_accounts`, `journal_entries`, `journal_lines`, `calculation_runs`, and `net_worth_snapshots`. Journal lines reference ledger accounts by account code in the current design. Verify positive amounts, side validity, stable line order, owned accounts, matching currencies, and balanced entries, including on direct database writes where the invariant belongs in SQL.
 
-CREATE TABLE finance_app.journal_entries (
-    id               VARCHAR(64) PRIMARY KEY,
-    user_id          VARCHAR(255) NOT NULL,
-    entry_date       DATE NOT NULL,
-    posted_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    source_type      VARCHAR(40) NOT NULL,
-    source_id        VARCHAR(255) NOT NULL,
-    memo             TEXT,
-    currency         CHAR(3) NOT NULL,
-    content_sha256   CHAR(64) NOT NULL,
-    calculation_id   VARCHAR(64) NOT NULL,
-    reversal_of      VARCHAR(64) REFERENCES finance_app.journal_entries(id)
-);
+Preserve the unique partial index on current original sources and the deferred `trg_journal_balanced`. Make any missing constraints forward changes. Reuse the posting and reversal functions in `server/services/ledger.ts`. Write transaction projection, balance changes and journal inside one Prisma transaction. Edits reverse and supersede the original, and deletes retain journal history. Preserve existing hash serialization for posted entries.
 
-CREATE UNIQUE INDEX uq_journal_original
-    ON finance_app.journal_entries (user_id, source_type, source_id)
-    WHERE reversal_of IS NULL;
+Backfill with `backfillJournalEntries(userId)` through an explicit operator workflow. Reconcile source rows, zeros and other skips, and projected debit and credit totals. Expense debits the expense account and credits its bank asset. Income debits its bank asset and credits the income account. Use the existing category and suspense fallbacks. Existing bank balances remain checkpoints. Repeated backfills leave the journal unchanged.
 
-CREATE TABLE finance_app.journal_lines (
-    id          VARCHAR(64) PRIMARY KEY,
-    entry_id    VARCHAR(64) NOT NULL REFERENCES finance_app.journal_entries(id),
-    account_id  VARCHAR(64) NOT NULL REFERENCES finance_app.ledger_accounts(id),
-    side        VARCHAR(6) NOT NULL CHECK (side IN ('DEBIT','CREDIT')),
-    amount      NUMERIC(18,4) NOT NULL CHECK (amount > 0),
-    currency    CHAR(3) NOT NULL,
-    line_no     INTEGER NOT NULL CHECK (line_no >= 1),
-    UNIQUE (entry_id, line_no)
-);
+For later deterministic modules, extend the existing `CalculationRun` model for per-user access and input provenance where needed. Link each new deterministic calculation to its formula version, input hash, result, and consuming record. Preserve compatibility with existing entries whose calculation ID is null.
 
-CREATE INDEX idx_journal_lines_account ON finance_app.journal_lines (account_id);
-CREATE INDEX idx_journal_entries_user_date ON finance_app.journal_entries (user_id, entry_date DESC);
-```
-
-Deferred constraint trigger `trg_journal_balanced` on `journal_lines` calls `finance_app.enforce_journal_balance()` and raises `check_violation` unless debits equal credits and currencies match the entry.
-
-`calculation_runs`:
-
-```sql
-CREATE TABLE finance_app.calculation_runs (
-    id               VARCHAR(64) PRIMARY KEY,
-    user_id          VARCHAR(255) NOT NULL,
-    domain           VARCHAR(40) NOT NULL,
-    formula_version  VARCHAR(32) NOT NULL,
-    inputs_sha256    CHAR(64) NOT NULL,
-    result_json      JSONB NOT NULL,
-    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX idx_calc_user_domain ON finance_app.calculation_runs (user_id, domain, created_at DESC);
-```
-
-Id format: `calc_<domain>_<yyyyMMdd>_<8 hex>`. Domain is lowercase (`journal_post`, `xirr`, `emi`, `tax_fy2026`).
-
-Backfill (same migration, one transaction): for each `transactions` row, post source_type `TRANSACTION`, source_id = transaction id.
-
-- `type = expense`: debit `EXPENSE:<category or UNCATEGORIZED>`, credit `ASSET:BANK:<account or SUSPENSE>`.
-- `type = income`: debit `ASSET:BANK:<account or SUSPENSE>`, credit `INCOME:<category or UNCATEGORIZED>`.
-- Amount is `abs(amount)` at scale 4. Zero amounts are skipped and listed in the migration report table `finance_app.migration_reports`.
-- Do not also journal `bank_accounts.balance`. That would double count. Balances stay checkpoints until Phase 2.5 compares them to the journal.
-
-Historical transactions keep their ids and API shape. New writes in `TransactionService` post the journal in the same transaction. Failure rolls both back.
-
-`content_sha256` is SHA-256 of UTF-8:
-
-```
-v1|userId|sourceType|sourceId|entryDate|currency|lineNo:side:accountCode:amount
-```
-
-lines sorted by `line_no`, amount in plain scale-4 form.
-
-### 3.3 Security tables (V17, Sub-Phase 1.3)
+### 3.3 Security tables (Sub-Phase 1.3, target additions)
 
 ```sql
 CREATE TABLE finance_app.refresh_sessions (
@@ -378,7 +250,7 @@ AES-256-GCM: key is 32 bytes from hex `KEY_ENCRYPTION_SECRET`. Nonce is 12 rando
 
 Refresh token raw value is never stored. `token_hash = hex(sha256(raw))`.
 
-### 3.4 HITL and model registry (V18, Sub-Phase 1.4)
+### 3.4 HITL and model registry (Sub-Phase 1.6, target additions)
 
 ```sql
 CREATE TABLE finance_app.hitl_action_queue (
@@ -414,7 +286,7 @@ CREATE TABLE finance_app.hitl_audit_log (
 );
 ```
 
-Rules `no_update_hitl_audit_log` and `no_delete_hitl_audit_log` match the V2 pattern (`DO INSTEAD NOTHING`).
+Rules `no_update_hitl_audit_log` and `no_delete_hitl_audit_log` match the existing audit rule pattern (`DO INSTEAD NOTHING`).
 
 ```sql
 CREATE TABLE finance_app.ai_model_registry (
@@ -427,7 +299,7 @@ CREATE TABLE finance_app.ai_model_registry (
 );
 ```
 
-Seed rows (not used by `AiController` until Phase 9, except that Phase 1.4 keeps calling `meta/llama-3.3-70b-instruct` directly):
+Seed rows stay inactive until Phase 9. The current Express AI route keeps calling `meta/llama-3.3-70b-instruct`.
 
 | role | slug | fallback_slug |
 |---|---|---|
@@ -440,7 +312,7 @@ Seed rows (not used by `AiController` until Phase 9, except that Phase 1.4 keeps
 
 `embedding_dimensions` stays null until Phase 9 preflight probes one embedding and records the width. Do not guess it.
 
-### 3.5 Embeddings (V19, Sub-Phase 1.4)
+### 3.5 Embeddings (Sub-Phase 1.6, target addition)
 
 ```sql
 CREATE TABLE finance_app.document_chunks (
@@ -453,32 +325,16 @@ CREATE TABLE finance_app.document_chunks (
     embedding       vector,
     embedding_model VARCHAR(160),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (source_type, source_id, chunk_index)
+    UNIQUE (user_id, source_type, source_id, chunk_index)
 );
 CREATE INDEX idx_chunks_user ON finance_app.document_chunks (user_id);
 ```
 
 `embedding` uses pgvector's unspecified dimension so Phase 1 does not freeze a wrong width. HNSW index is Phase 9, after every row for a model shares one dimension. Phase 1 inserts zero chunks.
 
-### 3.6 Snapshots (V16 includes the table, writer is Phase 2.5)
+### 3.6 Snapshots (table exists, writer is Phase 2.5)
 
-```sql
-CREATE TABLE finance_app.net_worth_snapshots (
-    id            VARCHAR(64) PRIMARY KEY,
-    user_id       VARCHAR(255) NOT NULL,
-    as_of_date    DATE NOT NULL,
-    currency      CHAR(3) NOT NULL,
-    assets        NUMERIC(18,4) NOT NULL,
-    liabilities   NUMERIC(18,4) NOT NULL,
-    net           NUMERIC(18,4) NOT NULL,
-    calculation_id VARCHAR(64) NOT NULL,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (user_id, as_of_date, currency),
-    CHECK (net = assets - liabilities)
-);
-```
-
-No UPDATE/DELETE rules: a wrong snapshot is reversed by inserting a replacement row for a new calculation, never by editing history. Phase 2.5 defines the replacement protocol for backdated edits (edge 9). The table is empty after Phase 1.
+Use the existing `NetWorthSnapshot` model and extend it with an additive migration in Phase 2.5 for asset and liability totals, calculation provenance, and replacement tracking. Check `net = assets - liabilities` at scale 4. Preserve previous snapshots when backdated edits require recalculation. Multiple historical versions for the same user, day and currency must coexist while the read path resolves a single current result.
 
 ### 3.7 Later-phase tables (DDL in that phase, shapes frozen here)
 
@@ -509,47 +365,49 @@ Names are reserved. Phase 1 must not create them.
 1. Copy rows before altering meaning. Example: each credit `bank_accounts` row inserts a `credit_cards` row with the same id, then the bank row stays as a liability link until Phase 3 tests prove balances match.
 2. `sum` of money columns before and after, at scale 4, must match.
 3. Soft-deleted rows migrate too, with `deleted` preserved.
-4. Flyway `ddl-auto` stays `validate`.
-5. A down script lives in the phase prompt. It is not auto-applied.
+4. Keep Prisma models and applied migration SQL aligned. Test from both an empty database and representative existing data.
+5. Document recovery and rollback prerequisites. Keep data-bearing schema changes forward-only by default.
 
 ---
 
-## 4. Edge-case matrix (Section 8)
+## 4. Edge-case matrix
+
+Later-phase prompt and test paths are planned destinations. Reuse current test files when they already cover a case. Verify regulatory and provider assumptions when implementing the corresponding phase.
 
 All 18 are mapped. Test files are created in the named sub-phase. Prompt files for Phases 2–11 are created when the prior phase signs off. The paths are reserved now so the matrix does not drift.
 
 | # | Edge | Sub-phase | Prompt (when generated) | Test files |
 |---|---|---|---|---|
-| 1 | Card bill settlement. Liability transfer. FIFO apply cash to MAD, then TAD, then unbilled, then overpayment. Alert if a payment forfeits interest-free days | 3.2 | `docs/prompts/phase-03/subphase-3.2.md` | `backend/src/test/java/com/financetracker/edge/Edge01CardSettlementTest.java`, `e2e/edge/edge-01-card-settlement.spec.ts` |
-| 2 | RBI three refund paths: merchant reversal, issuer chargeback, partial. Each path has its own journal, not a deleted purchase | 3.3 | `docs/prompts/phase-03/subphase-3.3.md` | `backend/src/test/java/com/financetracker/edge/Edge02CardRefundsTest.java`, `e2e/edge/edge-02-card-refunds.spec.ts` |
-| 3 | Card EMI and no-cost EMI. Limit stays blocked by outstanding principal. No-cost subsidy is a separate income line, not a fake zero rate | 3.4 | `docs/prompts/phase-03/subphase-3.4.md` | `backend/src/test/java/com/financetracker/edge/Edge03CardEmiTest.java`, `e2e/edge/edge-03-card-emi.spec.ts` |
-| 4 | Reward redemption, annual fee, add-on cards, billing-cycle edit. Cycle edit does not rewrite posted journals. It versions the cycle | 3.5 | `docs/prompts/phase-03/subphase-3.5.md` | `backend/src/test/java/com/financetracker/edge/Edge04RewardsAndCycleTest.java`, `e2e/edge/edge-04-rewards-cycle.spec.ts` |
-| 5 | Internal transfer and ATM withdrawal. Transfer is asset-to-asset. ATM is asset-to-cash. Neither is an expense. Fees are a separate expense line | 2.4 | `docs/prompts/phase-02/subphase-2.4.md` | `backend/src/test/java/com/financetracker/edge/Edge05TransfersTest.java`, `e2e/edge/edge-05-transfers.spec.ts` |
-| 6 | Split bills and reimbursements. Payer books the full expense and a receivable. Receipt settles the receivable. Net expense is the payer's share | 2.3 | `docs/prompts/phase-02/subphase-2.3.md` | `backend/src/test/java/com/financetracker/edge/Edge06SplitsTest.java`, `e2e/edge/edge-06-splits.spec.ts` |
-| 7 | Failed UPI auto-reversal and merchant refund. Failure posts a reversing pair. A refund after success is a new entry, not a delete | 4.5 | `docs/prompts/phase-04/subphase-4.5.md` | `backend/src/test/java/com/financetracker/edge/Edge07UpiReversalTest.java`, `e2e/edge/edge-07-upi-reversal.spec.ts` |
-| 8 | Salary gross-to-net. Payslip lines sum to gross. Deductions sum to gross minus net. Net posts to the bank asset | 2.2 | `docs/prompts/phase-02/subphase-2.2.md` | `backend/src/test/java/com/financetracker/edge/Edge08PayslipTest.java`, `e2e/edge/edge-08-payslip.spec.ts` |
-| 9 | Backdated edit. Original journal is reversed. New journal uses the edited date. Snapshots on or after that date are superseded by new rows. Old snapshot rows stay | 2.5 | `docs/prompts/phase-02/subphase-2.5.md` | `backend/src/test/java/com/financetracker/edge/Edge09BackdatedSnapshotTest.java`, `e2e/edge/edge-09-backdated.spec.ts` |
-| 10 | Subscription charge matches a ledger line by hash (merchant, amount, currency, date window). Unmatched charges stay `UNMATCHED` | 4.4 | `docs/prompts/phase-04/subphase-4.4.md` | `backend/src/test/java/com/financetracker/edge/Edge10SubscriptionMatchTest.java`, `e2e/edge/edge-10-subscription-match.spec.ts` |
-| 11 | FX subscription and mid-cycle cancel. Charge stores FX rate scale 6 and INR amount scale 4, plus card forex markup and 18 percent GST as separate lines. Cancel prorates with `HALF_EVEN` | 4.3 | `docs/prompts/phase-04/subphase-4.3.md` | `backend/src/test/java/com/financetracker/edge/Edge11FxSubscriptionTest.java`, `e2e/edge/edge-11-fx-subscription.spec.ts` |
-| 12 | Corporate actions and FIFO lots. Bonus, split, and merger rewrite lot quantities at scale 6. Disposal consumes oldest open lot | 5.2 | `docs/prompts/phase-05/subphase-5.2.md` | `backend/src/test/java/com/financetracker/edge/Edge12FifoCorporateActionsTest.java`, `e2e/edge/edge-12-fifo.spec.ts` |
-| 13 | Dividends, MF switch, STP, SWP. Dividend is income. Switch is a disposal plus a purchase at the same NAV timestamp. STP/SWP are scheduled orders, not one blended lot | 5.3 | `docs/prompts/phase-05/subphase-5.3.md` | `backend/src/test/java/com/financetracker/edge/Edge13DividendAndSwitchTest.java`, `e2e/edge/edge-13-mf-orders.spec.ts` |
-| 14 | T+1 settlement and pledged shares. Quantity is `PENDING_SETTLEMENT` until T+1. Pledged quantity cannot be sold. It remains in net worth | 5.4 | `docs/prompts/phase-05/subphase-5.4.md` | `backend/src/test/java/com/financetracker/edge/Edge14SettlementAndPledgeTest.java`, `e2e/edge/edge-14-pledge.spec.ts` |
-| 15 | NSE holiday calendar, overnight event trap, auto square-off 15:05 IST. MIS positions flatten at 15:05 Asia/Kolkata on a trading day. A holiday has no session. An event after the cash close blocks new MIS until the next open | 6.5 | `docs/prompts/phase-06/subphase-6.5.md` | `backend/src/test/java/com/financetracker/edge/Edge15NseSessionTest.java`, `e2e/edge/edge-15-square-off.spec.ts` |
-| 16 | Floating-rate reset and part-prepayment. EMI recalculates from the outstanding principal and the new rate. Prepayment cuts principal on that date. Schedule rows after the event are rewritten as new rows. Posted interest journals stay | 8.1 | `docs/prompts/phase-08/subphase-8.1.md` | `backend/src/test/java/com/financetracker/edge/Edge16LoanResetTest.java`, `e2e/edge/edge-16-loan-reset.spec.ts` |
-| 17 | Insurance grace period, NCB reset, employer exit. Grace keeps cover with a warning. A claim in the year resets NCB. Employer exit starts the job-switch gap simulator and a Tier 2 alert | 7.4 | `docs/prompts/phase-07/subphase-7.4.md` | `backend/src/test/java/com/financetracker/edge/Edge17InsuranceExitTest.java`, `e2e/edge/edge-17-insurance.spec.ts` |
-| 18 | Goal-linked asset drift and redemption. Drift is target minus linked value, both scale 4. Redemption posts a journal and reduces the link. The goal progress uses the calculation id | 8.4 | `docs/prompts/phase-08/subphase-8.4.md` | `backend/src/test/java/com/financetracker/edge/Edge18GoalDriftTest.java`, `e2e/edge/edge-18-goal-drift.spec.ts` |
+| 1 | Card bill settlement. Liability transfer. FIFO apply cash to MAD, then TAD, then unbilled, then overpayment. Alert if a payment forfeits interest-free days | 3.2 | `docs/prompts/phase-03/subphase-3.2.md` | `server/test/edge-01-card-settlement.test.ts`, `e2e/edge/edge-01-card-settlement.spec.ts` |
+| 2 | RBI three refund paths: merchant reversal, issuer chargeback, partial. Each path has its own journal, not a deleted purchase | 3.3 | `docs/prompts/phase-03/subphase-3.3.md` | `server/test/edge-02-card-refunds.test.ts`, `e2e/edge/edge-02-card-refunds.spec.ts` |
+| 3 | Card EMI and no-cost EMI. Limit stays blocked by outstanding principal. No-cost subsidy is a separate income line, not a fake zero rate | 3.4 | `docs/prompts/phase-03/subphase-3.4.md` | `server/test/edge-03-card-emi.test.ts`, `e2e/edge/edge-03-card-emi.spec.ts` |
+| 4 | Reward redemption, annual fee, add-on cards, billing-cycle edit. Cycle edit does not rewrite posted journals. It versions the cycle | 3.5 | `docs/prompts/phase-03/subphase-3.5.md` | `server/test/edge-04-rewards-and-cycle.test.ts`, `e2e/edge/edge-04-rewards-cycle.spec.ts` |
+| 5 | Internal transfer and ATM withdrawal. Transfer is asset-to-asset. ATM is asset-to-cash. Neither is an expense. Fees are a separate expense line | 2.4 | `docs/prompts/phase-02/subphase-2.4.md` | `server/test/edge-05-transfers.test.ts`, `e2e/edge/edge-05-transfers.spec.ts` |
+| 6 | Split bills and reimbursements. Payer books the full expense and a receivable. Receipt settles the receivable. Net expense is the payer's share | 2.3 | `docs/prompts/phase-02/subphase-2.3.md` | `server/test/edge-06-splits.test.ts`, `e2e/edge/edge-06-splits.spec.ts` |
+| 7 | Failed UPI auto-reversal and merchant refund. Failure posts a reversing pair. A refund after success is a new entry, not a delete | 4.5 | `docs/prompts/phase-04/subphase-4.5.md` | `server/test/edge-07-upi-reversal.test.ts`, `e2e/edge/edge-07-upi-reversal.spec.ts` |
+| 8 | Salary gross-to-net. Payslip lines sum to gross. Deductions sum to gross minus net. Net posts to the bank asset | 2.2 | `docs/prompts/phase-02/subphase-2.2.md` | `server/test/edge-08-payslip.test.ts`, `e2e/edge/edge-08-payslip.spec.ts` |
+| 9 | Backdated edit. Original journal is reversed. New journal uses the edited date. Snapshots on or after that date are superseded by new rows. Old snapshot rows stay | 2.5 | `docs/prompts/phase-02/subphase-2.5.md` | `server/test/edge-09-backdated-snapshot.test.ts`, `e2e/edge/edge-09-backdated.spec.ts` |
+| 10 | Subscription charge matches a ledger line by hash (merchant, amount, currency, date window). Unmatched charges stay `UNMATCHED` | 4.4 | `docs/prompts/phase-04/subphase-4.4.md` | `server/test/edge-10-subscription-match.test.ts`, `e2e/edge/edge-10-subscription-match.spec.ts` |
+| 11 | FX subscription and mid-cycle cancel. Charge stores FX rate scale 6 and INR amount scale 4, plus card forex markup and 18 percent GST as separate lines. Cancel prorates with `HALF_EVEN` | 4.3 | `docs/prompts/phase-04/subphase-4.3.md` | `server/test/edge-11-fx-subscription.test.ts`, `e2e/edge/edge-11-fx-subscription.spec.ts` |
+| 12 | Corporate actions and FIFO lots. Bonus, split, and merger rewrite lot quantities at scale 6. Disposal consumes oldest open lot | 5.2 | `docs/prompts/phase-05/subphase-5.2.md` | `server/test/edge-12-fifo-corporate-actions.test.ts`, `e2e/edge/edge-12-fifo.spec.ts` |
+| 13 | Dividends, MF switch, STP, SWP. Dividend is income. Switch is a disposal plus a purchase at the same NAV timestamp. STP/SWP are scheduled orders, not one blended lot | 5.3 | `docs/prompts/phase-05/subphase-5.3.md` | `server/test/edge-13-dividend-and-switch.test.ts`, `e2e/edge/edge-13-mf-orders.spec.ts` |
+| 14 | T+1 settlement and pledged shares. Quantity is `PENDING_SETTLEMENT` until T+1. Pledged quantity cannot be sold. It remains in net worth | 5.4 | `docs/prompts/phase-05/subphase-5.4.md` | `server/test/edge-14-settlement-and-pledge.test.ts`, `e2e/edge/edge-14-pledge.spec.ts` |
+| 15 | NSE holiday calendar, overnight event trap, auto square-off 15:05 IST. MIS positions flatten at 15:05 Asia/Kolkata on a trading day. A holiday has no session. An event after the cash close blocks new MIS until the next open | 6.5 | `docs/prompts/phase-06/subphase-6.5.md` | `server/test/edge-15-nse-session.test.ts`, `e2e/edge/edge-15-square-off.spec.ts` |
+| 16 | Floating-rate reset and part-prepayment. EMI recalculates from the outstanding principal and the new rate. Prepayment cuts principal on that date. Schedule rows after the event are rewritten as new rows. Posted interest journals stay | 8.1 | `docs/prompts/phase-08/subphase-8.1.md` | `server/test/edge-16-loan-reset.test.ts`, `e2e/edge/edge-16-loan-reset.spec.ts` |
+| 17 | Insurance grace period, NCB reset, employer exit. Grace keeps cover with a warning. A claim in the year resets NCB. Employer exit starts the job-switch gap simulator and a Tier 2 alert | 7.4 | `docs/prompts/phase-07/subphase-7.4.md` | `server/test/edge-17-insurance-exit.test.ts`, `e2e/edge/edge-17-insurance.spec.ts` |
+| 18 | Goal-linked asset drift and redemption. Drift is target minus linked value, both scale 4. Redemption posts a journal and reduces the link. The goal progress uses the calculation id | 8.4 | `docs/prompts/phase-08/subphase-8.4.md` | `server/test/edge-18-goal-drift.test.ts`, `e2e/edge/edge-18-goal-drift.spec.ts` |
 
 Phase 1 tests that protect the kernel these edges sit on:
 
 | Test | Sub-phase | File |
 |---|---|---|
-| Numeric widen checksum | 1.1 | `backend/src/test/java/com/financetracker/precision/NumericPrecisionMigrationTest.java` |
+| Numeric widen checksum | 1.1 | `server/test/numeric-precision-migration.test.ts` |
 | Quantity scale abort | 1.1 | same class, method `abortsWhenQuantityScaleExceedsSix` |
-| Journal balance trigger | 1.2 | `backend/src/test/java/com/financetracker/ledger/JournalBalanceTest.java` |
-| Transaction backfill equality | 1.2 | `backend/src/test/java/com/financetracker/ledger/TransactionBackfillTest.java` |
-| CSRF and vault roundtrip | 1.3 | `backend/src/test/java/com/financetracker/security/SecretVaultTest.java`, `backend/src/test/java/com/financetracker/security/CsrfCookieFilterTest.java` |
-| HITL tier 2 does not apply itself | 1.4 | `backend/src/test/java/com/financetracker/hitl/HitlGateTest.java` |
-| PostgreSQL harness | 1.5 | `backend/src/test/java/com/financetracker/support/PostgresIntegrationTest.java` |
+| Journal balance trigger | 1.2 | `server/test/journal-balance.test.ts` |
+| Transaction backfill equality | 1.2 | `server/test/transaction-backfill.test.ts` |
+| CSRF and vault roundtrip | 1.3 | `server/test/secret-vault.test.ts`, `server/test/csrf-cookie-filter.test.ts` |
+| HITL tier 2 does not apply itself | 1.6 | `server/test/hitl-gate.test.ts` |
+| PostgreSQL harness | 1.7 | `server/test/postgres-integration.test.ts` |
 
 ---
 
@@ -557,19 +415,19 @@ Phase 1 tests that protect the kernel these edges sit on:
 
 Later phases call these. They do not invent parallel money paths.
 
-**C1. Money JSON.** Outputs are strings. Inputs accept a string or a JSON number token parsed with `getDecimalValue()`. Reject `NaN`, exponents that do not fit the scale, and objects.
+**C1. Money JSON.** Money, rates and quantities use plain decimal strings. Validate scale and precision at the boundary and preserve numeric confidence fields.
 
-**C2. Posting.** `JournalService.post(PostingCommand)` is the only insert path into `journal_lines`. Modules pass `source_type`, `source_id`, lines, and a `calculation_id` created by `CalculationService.record(...)`.
+**C2. Posting.** Extend the existing ledger service for new source types. Pass source metadata, positive balanced lines and the deterministic calculation ID into the transactional posting path. Keep the transaction DTO stable.
 
-**C3. Reversal.** `JournalService.reverse(entryId, reason)` posts a new entry with `reversal_of` set and swapped sides. It does not delete lines.
+**C3. Reversal.** Use `reverseEntry` in `server/services/ledger.ts` to post swapped sides with a reversal reference and preserve history.
 
-**C4. HITL.** `HitlService.propose(...)` returns the queue id. Tier 2 callers stop. The approve handler in the owning module is registered by checkpoint. Phase 1 registers no financial approve handler except a no-op self-test proposal used by `HitlGateTest`.
+**C4. HITL.** Proposals return a queue ID. Phase 1 records decisions and audit only. Later phases register a validated apply handler for the owning checkpoint.
 
-**C5. Citations.** AI prompts may include `calculation_id`, `journal_entries.id`, `hitl_action_queue.id`, and external `{url, retrieved_at}`. They may not include raw vault plaintext.
+**C5. Citations.** AI can cite calculation IDs, journal entries, HITL actions and external URL plus retrieval time. Vault plaintext stays server-side.
 
-**C6. Idempotency.** Header `X-Idempotency-Key` is read by `TransactionController` (Express only forwards it today). Journal originals are unique on `(user_id, source_type, source_id)`.
+**C6. Idempotency.** `POST /api/finance/transactions` accepts `X-Idempotency-Key`. Verify one original across retries and preserve source uniqueness at the database layer.
 
-**C7. Auth.** The browser calls Spring only, at `VITE_API_URL`, with `credentials: 'include'`. Spring sets HttpOnly `auth_token` and `refresh_token`. Production uses `SameSite=None; Secure` because Vercel and Railway are different sites. Localhost uses `SameSite=Lax`. CSRF is the double-submit cookie enforced in Spring. There is no system JWT and no Express hop. `find-user` is not a browser route.
+**C7. Auth.** Use the credentialed frontend client and existing Express auth and CSRF middleware. Same-origin `/api` is the default. Auth cookies are HttpOnly and Secure in production. Mutations use `ft_csrf` and `X-CSRF-Token`. See 1.3 for refresh sessions and deployment checks.
 
 **C8. Time.** Business calendars use `Asia/Kolkata`. Database timestamps are `timestamptz` UTC. NSE square-off is 15:05 IST. Intraday grade is 15:40 IST. Swing grade is 15:45 IST.
 
@@ -579,29 +437,27 @@ Later phases call these. They do not invent parallel money paths.
 
 **C11. Mandate constants (Phase 4, frozen).** General e-mandate above INR 15000.0000, or insurance, MF, or card mandate above INR 100000.0000, is stored as `MANUAL_AFA_REQUIRED`. The app does not collect AFA. It flags the row.
 
-**C12. Model constant.** Until Phase 9, runtime chat uses `meta/llama-3.3-70b-instruct` only, from `AiController` after Phase 1.4.
+**C12. Model constant.** Keep `meta/llama-3.3-70b-instruct` in `server/routes/ai.ts` until Phase 9.
 
-**C13. Middleware is gone after Phase 1.5.** Later phases add controllers under `backend/src/main/java/com/financetracker/`. They do not recreate `server/`. A path that still contains `VITE_MIDDLEWARE_URL` or `proxyToBackend` is a failed sign-off.
-
----
+**C13. Runtime.** Put new API routes in `server/routes/`, business logic in `server/services/`, and migration models and SQL under `prisma/`. Share the same Express route tree across supported entry points.
 
 ## 6. Roadmap
 
-Phases 2 to 11 each have 3 to 5 sub-phases. Phase 1 has seven because the middleware cutover is part of the kernel. A sub-phase is independently testable and stops for HITL before the next one starts. Prompts under `docs/prompts/phase-01/` are the Phase 1 execution source. Later prompt directories are created at sign-off.
+Phase 1 builds on the consolidated stack. Verify each sub-phase against its prompt and stop for `BUILD_EXECUTION` review before moving on. Generate later-phase prompts against the repo at the corresponding sign-off.
 
-### Phase 1. Kernel and middleware removal (prompts exist)
+### Phase 1. Finance kernel and runtime verification
 
 | Sub-phase | Scope | Sign-off |
 |---|---|---|
-| 1.1 | V15 precision, pgvector extension, decimal strings from Spring, `decimal.js` in React | Checksums match. Frontend `tsc` clean. Playwright smoke still logs in through the current middleware (it is not deleted yet) |
-| 1.2 | V16 journal and backfill inside Spring. No new Express route | Trigger rejects imbalance. Backfill debits equal credits |
-| 1.3 | Browser calls Spring for auth and finance. CORS, HttpOnly cookies, CSRF, Supabase `DB_URL` / `DB_DIRECT_URL`, vault, refresh sessions | Login from Vite on port 5174 sets cookies. A mutation without `X-CSRF-Token` is 403. Flyway uses the direct URL |
-| 1.4 | Move AI (`WebClient` + `SseEmitter`), Stripe, quotes, SendGrid, seeds, MCP SSE, and smart-add normalization into Spring. Point every frontend service at `VITE_API_URL` | Chat stream emits SSE. Stripe webhook verifies a signature. No frontend file reads `VITE_MIDDLEWARE_URL` |
-| 1.5 | Delete `server/`, the root workspace entry, the middleware Railway start, and the Node CI job. Update `CLAUDE.md` | `rg` finds no `server/` directory and no `proxyToBackend`. `npm run docs:pdf` still works |
-| 1.6 | V18 HITL + registry, V19 `document_chunks`, `/app/approvals` | Tier 2 approve writes no journal line. The page calls Spring |
-| 1.7 | Testcontainers PostgreSQL 16 with pgvector, CI job | `mvn test` on PostgreSQL covers the journal trigger and the audit-log rule |
+| 1.1 | Decimal precision, legacy data, pgvector readiness | Exact round trips and zero-loss checks |
+| 1.2 | Journal, reversal and backfill | Atomic ledger changes, balanced commit and repeatable history import |
+| 1.3 | Cookie auth, CSRF, durable refresh and vault | Refresh lifecycle and provider security verified |
+| 1.4 | Express provider integration parity | AI SSE, Stripe, quotes, mail, demo, MCP, and Smart Add contracts |
+| 1.5 | Consolidated runtime | Local and deployment routes, SPA and cookies verified |
+| 1.6 | HITL, audit, model registry, document chunks | Owner-scoped atomic decisions and no journal side effects |
+| 1.7 | PostgreSQL and Playwright CI | Real database invariants and browser smoke verified |
 
-Out of Phase 1: card lifecycle, broker sync, tax engine rewrite, the six-role router, Next.js, changing `NVIDIA_MODEL`.
+Phase 1 excludes later feature modules, the Phase 9 model rollout, and frontend framework changes.
 
 ### Phase 2. Module A
 
@@ -693,7 +549,7 @@ XIRR: solve `NPV(r) = 0`, `r_{n+1} = r_n - NPV/NPV'`, stop when `|NPV| <= 0.0001
 | 9.4 | Read tools and HITL-gated write tools |
 | 9.5 | Memory, traces, observability counters |
 
-This phase updates `AiController` and `CLAUDE.md` together when the live model set changes. `server/routes/ai.ts` does not exist after Phase 1.5.
+Update `server/routes/ai.ts` and `CLAUDE.md` together when the live model set changes.
 
 ### Phase 10. Module I
 
@@ -718,33 +574,21 @@ This phase updates `AiController` and `CLAUDE.md` together when the live model s
 
 ## 7. Phase 1 prompt index
 
-| File | Role |
+| Prompt | Scope |
 |---|---|
-| `docs/prompts/phase-01/PHASE_01_MASTER.md` | Order, boundaries, contracts |
-| `docs/prompts/phase-01/subphase-1.1.md` | Precision |
-| `docs/prompts/phase-01/subphase-1.2.md` | Journal |
-| `docs/prompts/phase-01/subphase-1.3.md` | Direct Spring auth, CORS, CSRF, Supabase pooler |
-| `docs/prompts/phase-01/subphase-1.4.md` | AI, Stripe, quotes, SSE moved into Spring |
-| `docs/prompts/phase-01/subphase-1.5.md` | Delete `server/` |
-| `docs/prompts/phase-01/subphase-1.6.md` | HITL |
-| `docs/prompts/phase-01/subphase-1.7.md` | PostgreSQL test harness |
-
-Each sub-phase file contains the nine sections required by the v6 brief.
-
----
+| [Phase 1 master prompt](prompts/phase-01/PHASE_01_MASTER.md) | Order, boundaries, verification |
+| [1.1](prompts/phase-01/subphase-1.1.md) | Decimal precision and transport |
+| [1.2](prompts/phase-01/subphase-1.2.md) | Journal and backfill |
+| [1.3](prompts/phase-01/subphase-1.3.md) | Auth, sessions, CSRF, vault |
+| [1.4](prompts/phase-01/subphase-1.4.md) | Provider integration parity |
+| [1.5](prompts/phase-01/subphase-1.5.md) | Consolidated runtime |
+| [1.6](prompts/phase-01/subphase-1.6.md) | HITL and approvals inbox |
+| [1.7](prompts/phase-01/subphase-1.7.md) | Real PostgreSQL CI |
 
 ## 8. PDF build
 
-`scripts/build-plan-pdf.ts` compiles this file, `docs/audit/EXISTING_APP_AUDIT.md`, and `docs/prompts/**/*.md` into `docs/MASTER_BUILD_PLAN.pdf` with a table of contents, tables, diagram blocks, and page numbers. It imports Playwright only. It does not import Express, and it keeps working after `server/` is deleted.
+Run `npm run docs:pdf` to compile the current plan and prompts into `docs/MASTER_BUILD_PLAN.pdf`. Audits and prior verification reports remain available in `docs/audit/` and `docs/verification/`.
 
-```bash
-npm run docs:pdf
-```
+## 9. Resume Phase 1
 
-Re-run that command at every phase sign-off after the next phase's prompts are written.
-
----
-
-## 9. Step 0 stop
-
-Phase 1.1 is not authorized by this document. The next action is a human approval of the Phase 1 split, then execution of `docs/prompts/phase-01/subphase-1.1.md` only.
+Start with the earliest gate that lacks evidence from the current stack. The archived 1.1 report is useful for reconstructing historical data cases. Verify those cases using the current Prisma, PostgreSQL, Express, and React paths, record the result, and only implement missing work.
