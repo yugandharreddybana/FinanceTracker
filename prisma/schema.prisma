@@ -101,39 +101,7 @@ model Budget {
   @@schema("finance_app")
 }
 
-model FamilyAccount {
-  id             String             @id @db.VarChar(255)
-  ownerId        String             @map("owner_id") @db.VarChar(255)
-  name           String?            @db.VarChar(255)
-  members        Json?
-  sharedAccounts Json?              @map("shared_accounts")
-  sharedBudgets  Json?              @map("shared_budgets")
-  deleted        Boolean            @default(false)
-  deletedAt      DateTime?          @map("deleted_at") @db.Timestamptz(6)
-  invitations    FamilyInvitation[]
 
-  @@index([ownerId], map: "idx_family_accounts_owner_id")
-  @@map("family_accounts")
-  @@schema("finance_app")
-}
-
-model FamilyInvitation {
-  id           String        @id @db.VarChar(64)
-  familyId     String        @map("family_id") @db.VarChar(255)
-  family       FamilyAccount @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  inviterId    String        @map("inviter_id") @db.VarChar(64)
-  inviteeEmail String        @map("invitee_email") @db.VarChar(255)
-  token        String        @unique @db.VarChar(64)
-  status       String        @default("PENDING") @db.VarChar(20)
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  expiresAt    DateTime      @map("expires_at") @db.Timestamptz(6)
-  acceptedAt   DateTime?     @map("accepted_at") @db.Timestamptz(6)
-
-  @@index([token], map: "idx_family_invitations_token")
-  @@index([inviteeEmail, status], map: "idx_family_invitations_invitee")
-  @@map("family_invitations")
-  @@schema("finance_app")
-}
 
 model IncomeSource {
   id               String    @id @db.VarChar(255)
@@ -273,7 +241,6 @@ model UserProfile {
   id          String  @id @db.VarChar(255)
   name        String? @db.VarChar(255)
   email       String? @db.VarChar(255)
-  familyId    String? @map("family_id") @db.VarChar(255)
   role        String? @db.VarChar(255)
   avatar      String? @db.Text
   timezone    String? @db.VarChar(64)
@@ -782,5 +749,168 @@ model EMandate {
 
   @@index([userId], map: "idx_e_mandates_user_id")
   @@map("e_mandates")
+  @@schema("finance_app")
+}
+
+model InstrumentPrice {
+  id         String   @id @db.VarChar(255)
+  symbol     String   @db.VarChar(64)
+  source     String   @db.VarChar(32)
+  nav        Decimal  @db.Decimal(18, 6)
+  currency   String   @default("INR") @db.VarChar(10)
+  asOfDate   DateTime @map("as_of_date") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([symbol, source, asOfDate], map: "uq_instrument_prices_sym_src_date")
+  @@index([symbol], map: "idx_instrument_prices_symbol")
+  @@map("instrument_prices")
+  @@schema("finance_app")
+}
+
+model TaxLot {
+  id            String   @id @db.VarChar(255)
+  userId        String   @map("user_id") @db.VarChar(255)
+  symbol        String   @db.VarChar(64)
+  acquiredAt    DateTime @map("acquired_at") @db.Timestamptz(6)
+  quantity      Decimal  @db.Decimal(18, 6)
+  openQuantity  Decimal  @map("open_quantity") @db.Decimal(18, 6)
+  costPerUnit   Decimal  @map("cost_per_unit") @db.Decimal(18, 4)
+  currency      String   @default("INR") @db.VarChar(10)
+  status        String   @default("OPEN") @db.VarChar(24)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, symbol, acquiredAt], map: "idx_tax_lots_user_sym_date")
+  @@map("tax_lots")
+  @@schema("finance_app")
+}
+
+model LotDisposal {
+  id          String   @id @db.VarChar(255)
+  userId      String   @map("user_id") @db.VarChar(255)
+  lotId       String   @map("lot_id") @db.VarChar(255)
+  symbol      String   @db.VarChar(64)
+  quantity    Decimal  @db.Decimal(18, 6)
+  proceeds    Decimal  @db.Decimal(18, 4)
+  costBasis   Decimal  @map("cost_basis") @db.Decimal(18, 4)
+  realizedPnl Decimal  @map("realized_pnl") @db.Decimal(18, 4)
+  disposedAt  DateTime @map("disposed_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, symbol], map: "idx_lot_disposals_user_sym")
+  @@map("lot_disposals")
+  @@schema("finance_app")
+}
+
+model CorporateAction {
+  id          String   @id @db.VarChar(255)
+  userId      String   @map("user_id") @db.VarChar(255)
+  symbol      String   @db.VarChar(64)
+  actionType  String   @map("action_type") @db.VarChar(24)
+  ratio       Decimal  @db.Decimal(18, 6)
+  effectiveAt DateTime @map("effective_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, symbol], map: "idx_corporate_actions_user_sym")
+  @@map("corporate_actions")
+  @@schema("finance_app")
+}
+
+model MfOrder {
+  id           String   @id @db.VarChar(255)
+  userId       String   @map("user_id") @db.VarChar(255)
+  orderType    String   @map("order_type") @db.VarChar(24)
+  sourceScheme String   @map("source_scheme") @db.VarChar(64)
+  targetScheme String?  @map("target_scheme") @db.VarChar(64)
+  amount       Decimal  @db.Decimal(18, 4)
+  nav          Decimal? @db.Decimal(18, 6)
+  cadence      String?  @db.VarChar(24)
+  status       String   @default("ACTIVE") @db.VarChar(24)
+  executedAt   DateTime @map("executed_at") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_mf_orders_user_id")
+  @@map("mf_orders")
+  @@schema("finance_app")
+}
+
+model SettlementInstruction {
+  id           String   @id @db.VarChar(255)
+  userId       String   @map("user_id") @db.VarChar(255)
+  symbol       String   @db.VarChar(64)
+  quantity     Decimal  @db.Decimal(18, 6)
+  tradeDate    DateTime @map("trade_date") @db.Timestamptz(6)
+  settleDate   DateTime @map("settle_date") @db.Timestamptz(6)
+  status       String   @default("PENDING_SETTLEMENT") @db.VarChar(32)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, symbol], map: "idx_settlement_instructions_user_sym")
+  @@map("settlement_instructions")
+  @@schema("finance_app")
+}
+
+model Pledge {
+  id        String   @id @db.VarChar(255)
+  userId    String   @map("user_id") @db.VarChar(255)
+  symbol    String   @db.VarChar(64)
+  quantity  Decimal  @db.Decimal(18, 6)
+  lender    String   @db.VarChar(120)
+  status    String   @default("ACTIVE") @db.VarChar(24)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, symbol], map: "idx_pledges_user_sym")
+  @@map("pledges")
+  @@schema("finance_app")
+}
+
+model TradePlan {
+  id         String   @id @db.VarChar(255)
+  userId     String   @map("user_id") @db.VarChar(255)
+  symbol     String   @db.VarChar(64)
+  product    String   @db.VarChar(16)
+  entryPrice Decimal  @map("entry_price") @db.Decimal(18, 4)
+  target1    Decimal  @db.Decimal(18, 4)
+  target2    Decimal  @db.Decimal(18, 4)
+  target3    Decimal  @db.Decimal(18, 4)
+  stopLoss   Decimal  @map("stop_loss") @db.Decimal(18, 4)
+  score      Int
+  status     String   @default("SHADOW") @db.VarChar(24)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_trade_plans_user_id")
+  @@map("trade_plans")
+  @@schema("finance_app")
+}
+
+model TradeCharge {
+  id         String   @id @db.VarChar(255)
+  tradeId    String   @map("trade_id") @db.VarChar(255)
+  brokerage  Decimal  @db.Decimal(18, 4)
+  stt        Decimal  @db.Decimal(18, 4)
+  dpCharge   Decimal  @default(0) @map("dp_charge") @db.Decimal(18, 4)
+  total      Decimal  @db.Decimal(18, 4)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tradeId], map: "idx_trade_charges_trade_id")
+  @@map("trade_charges")
+  @@schema("finance_app")
+}
+
+model NseHoliday {
+  id          String   @id @db.VarChar(255)
+  holidayDate DateTime @unique @map("holiday_date") @db.Date
+  description String   @db.VarChar(200)
+
+  @@map("nse_holidays")
+  @@schema("finance_app")
+}
+
+model MarketDataSnapshot {
+  id         String   @id @db.VarChar(255)
+  symbol     String   @db.VarChar(64)
+  closePrice Decimal  @map("close_price") @db.Decimal(18, 4)
+  capturedAt DateTime @default(now()) @map("captured_at") @db.Timestamptz(6)
+
+  @@index([symbol], map: "idx_market_data_snapshots_symbol")
+  @@map("market_data_snapshots")
   @@schema("finance_app")
 }

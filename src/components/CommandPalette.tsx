@@ -36,7 +36,7 @@ const PAGES: Array<Omit<Extract<PaletteEntry, { kind: 'page' }>, 'kind'>> = [
   { id: 'reports', title: 'Reports', icon: BarChart3, category: 'Analytics' },
   { id: 'categories', title: 'Categories', icon: Tag, category: 'Analytics' },
   { id: 'health', title: 'Health Score', icon: HeartPulse, category: 'Intelligence' },
-  { id: 'carbon', title: 'Carbon Footprint', icon: Leaf, category: 'Intelligence' },
+
   { id: 'insights', title: 'AI Oracle', icon: Sparkles, category: 'Intelligence' },
   { id: 'family', title: 'Family', icon: Users, category: 'Workspace' },
   { id: 'audit', title: 'Audit Log', icon: ShieldCheck, category: 'Workspace' },

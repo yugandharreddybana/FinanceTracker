@@ -12,9 +12,9 @@ import * as transfers from "../services/transfers.js";
 import * as snapshots from "../services/snapshots.js";
 import * as cards from "../services/cards.js";
 import * as subscriptions from "../services/subscriptions.js";
+import * as trading from "../services/trading.js";
 import * as resources from "../services/resources.js";
 import * as loans from "../services/loans.js";
-import * as family from "../services/family.js";
 import * as audit from "../services/audit.js";
 import { dashboardSnapshot } from "../services/resources.js";
 import { db } from "../lib/prisma.js";
@@ -144,25 +144,7 @@ router.get("/dashboard/snapshot", asyncHandler(async (req, res) => {
   res.json(await dashboardSnapshot(requireUser(req).uid));
 }));
 
-router.get("/family", asyncHandler(async (req, res) => res.json(await family.listFamilies(requireUser(req).uid))));
-router.get("/family/:id", asyncHandler(async (req, res) => res.json(await family.getFamily(requireUser(req).uid, assertId(req.params.id)))));
-router.post("/family", asyncHandler(async (req, res) => {
-  const user = requireUser(req);
-  res.status(201).json(await family.createFamily(user.uid, String(req.body?.name || ""), String(req.body?.adminName || user.name)));
-}));
-router.put("/family/:id", asyncHandler(async (req, res) => {
-  res.json(await family.updateFamily(requireUser(req).uid, assertId(req.params.id), req.body || {}));
-}));
-router.delete("/family/:id", asyncHandler(async (req, res) => {
-  await family.deleteFamily(requireUser(req).uid, assertId(req.params.id));
-  res.status(204).end();
-}));
-router.post("/family/:id/members", asyncHandler(async (req, res) => {
-  res.json(await family.addFamilyMember(requireUser(req).uid, assertId(req.params.id), String(req.body?.name || ""), String(req.body?.role || "Member")));
-}));
-router.delete("/family/:id/members/:uid", asyncHandler(async (req, res) => {
-  res.json(await family.removeFamilyMember(requireUser(req).uid, assertId(req.params.id), assertId(req.params.uid, "uid")));
-}));
+
 
 router.get("/audit-logs", asyncHandler(async (req, res) => res.json(await audit.listAuditLogs(requireUser(req).uid))));
 router.post("/audit-logs", asyncHandler(async (req, res) => {
@@ -773,6 +755,32 @@ router.post("/mandates", asyncHandler(async (req, res) => {
     currency: z.string().max(10).optional(),
   }).parse(req.body);
   res.status(201).json(await subscriptions.createEMandate(user.uid, body));
+}));
+
+router.get("/trades", asyncHandler(async (req, res) => {
+  res.json(await trading.listTradePlans(requireUser(req).uid));
+}));
+
+router.post("/trades", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    symbol: z.string().min(1).max(64),
+    product: z.enum(["MIS", "CNC"]),
+    entryPrice: z.string().min(1),
+    target1: z.string().min(1),
+    target2: z.string().min(1),
+    target3: z.string().min(1),
+    stopLoss: z.string().min(1),
+    score: z.number().int().min(0).max(100),
+    capital: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await trading.createTradePlan(user.uid, body));
+}));
+
+router.post("/trades/:id/promote", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const days = Number(req.body?.nseTradingDaysObserved ?? 0);
+  res.json(await trading.promoteTradePlanToHitl(user.uid, assertId(req.params.id), days));
 }));
 
 export const financeRouter = router;

@@ -19,7 +19,6 @@ import {
   verifyEmailToken,
 } from "../services/users.js";
 import { sendMail } from "../services/mail.js";
-import * as family from "../services/family.js";
 import * as audit from "../services/audit.js";
 import * as webauthn from "../services/webauthn.js";
 

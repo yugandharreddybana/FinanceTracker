@@ -3,7 +3,9 @@ import crypto from "node:crypto";
 import rateLimit from "express-rate-limit";
 import { Decimal, money } from "../../shared/money.js";
 import { authMiddleware } from "../middleware/auth.js";
-import { asyncHandler, HttpError } from "../lib/http.js";
+import { asyncHandler, HttpError, requireUser } from "../lib/http.js";
+import * as marketData from "../services/marketData.js";
+import * as invModule from "../services/investmentsModule.js";
 
 const router = Router();
 router.use(authMiddleware);
@@ -81,6 +83,123 @@ router.get("/stock/:symbol", asyncHandler(async (req, res) => {
     lastUpdated: new Date().toISOString(),
     currency: "USD",
     source: "alphavantage",
+  });
+}));
+
+router.get("/nav/:schemeCode", asyncHandler(async (req, res) => {
+  const schemeCode = String(req.params.schemeCode || "");
+  if (!/^\d{4,10}$/.test(schemeCode)) throw new HttpError(400, "Invalid AMFI scheme code");
+  const latest = await marketData.getLatestInstrumentPrice(schemeCode);
+  if (!latest) {
+    if (process.env.NODE_ENV === "production") {
+      throw new HttpError(503, "Market data is not configured");
+    }
+    throw new HttpError(404, "NAV not found");
+  }
+  res.json(latest);
+}));
+
+router.post("/prices/refresh", asyncHandler(async (req, res) => {
+  const symbol = String(req.body?.symbol || "").toUpperCase();
+  const source = (String(req.body?.source || "AMFI").toUpperCase()) as "AMFI" | "KITE" | "ALPHAVANTAGE";
+  const nav = String(req.body?.nav || "");
+  const asOfDate = req.body?.asOfDate ? new Date(String(req.body.asOfDate)) : new Date();
+  if (!symbol || !nav) throw new HttpError(400, "symbol and nav are required");
+  const saved = await marketData.upsertInstrumentPrice({ symbol, source, nav, asOfDate });
+  res.status(201).json(saved);
+}));
+
+router.get("/lots", asyncHandler(async (req, res) => {
+  const symbol = typeof req.query.symbol === "string" ? req.query.symbol : undefined;
+  res.json(await invModule.listTaxLots(requireUser(req).uid, symbol));
+}));
+
+router.post("/lots", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { symbol, acquiredAt, quantity, costPerUnit, currency } = req.body || {};
+  res.status(201).json(await invModule.createTaxLot(user.uid, { symbol, acquiredAt, quantity, costPerUnit, currency }));
+}));
+
+router.post("/lots/dispose", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { symbol, quantity, sellPricePerUnit, disposedAt } = req.body || {};
+  res.status(201).json(await invModule.disposeTaxLots(user.uid, { symbol, quantity, sellPricePerUnit, disposedAt }));
+}));
+
+router.post("/corporate-actions", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { symbol, actionType, ratio, effectiveAt } = req.body || {};
+  res.status(201).json(await invModule.applyCorporateAction(user.uid, { symbol, actionType, ratio, effectiveAt }));
+}));
+
+router.post("/dividends", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { accountId, symbol, amount, receivedAt, currency } = req.body || {};
+  res.status(201).json(await invModule.postDividend(user.uid, { accountId, symbol, amount, receivedAt, currency }));
+}));
+
+router.post("/mf-switch", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { sourceScheme, targetScheme, amount, sourceNav, targetNav, executedAt } = req.body || {};
+  res.status(201).json(await invModule.executeMfSwitch(user.uid, { sourceScheme, targetScheme, amount, sourceNav, targetNav, executedAt }));
+}));
+
+router.get("/mf-orders", asyncHandler(async (req, res) => {
+  res.json(await invModule.listMfOrders(requireUser(req).uid));
+}));
+
+router.post("/mf-orders", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { orderType, sourceScheme, targetScheme, amount, cadence, executedAt } = req.body || {};
+  res.status(201).json(await invModule.createMfScheduledOrder(user.uid, { orderType, sourceScheme, targetScheme, amount, cadence, executedAt }));
+}));
+
+router.post("/settlements", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { symbol, quantity, tradeDate } = req.body || {};
+  res.status(201).json(await invModule.createSettlementInstruction(user.uid, { symbol, quantity, tradeDate }));
+}));
+
+router.post("/settlements/:id/settle", asyncHandler(async (req, res) => {
+  res.json(await invModule.settleInstruction(requireUser(req).uid, String(req.params.id || "")));
+}));
+
+router.get("/pledges", asyncHandler(async (req, res) => {
+  const symbol = typeof req.query.symbol === "string" ? req.query.symbol : undefined;
+  res.json(await invModule.listPledges(requireUser(req).uid, symbol));
+}));
+
+router.post("/pledges", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { symbol, quantity, lender } = req.body || {};
+  res.status(201).json(await invModule.createPledge(user.uid, { symbol, quantity, lender }));
+}));
+
+router.post("/analytics/xirr", asyncHandler(async (req, res) => {
+  const cashflows = Array.isArray(req.body?.cashflows)
+    ? req.body.cashflows.map((c: { date: string; amount: number }) => ({
+        date: new Date(c.date),
+        amount: Number(c.amount),
+      }))
+    : [];
+  res.json({ xirrPct: invModule.computeXirr(cashflows) });
+}));
+
+router.post("/analytics/overlap", asyncHandler(async (req, res) => {
+  const a = Array.isArray(req.body?.holdingsA) ? req.body.holdingsA : [];
+  const b = Array.isArray(req.body?.holdingsB) ? req.body.holdingsB : [];
+  res.json({ overlapPct: invModule.computeMfOverlap(a, b) });
+}));
+
+router.post("/analytics/sip-stepup", asyncHandler(async (req, res) => {
+  const { monthlySip, annualStepUpPct, annualReturnPct, years } = req.body || {};
+  res.json({
+    projectedCorpus: invModule.computeSipStepUp(
+      String(monthlySip || "0"),
+      String(annualStepUpPct || "0"),
+      String(annualReturnPct || "0"),
+      Number(years || 1),
+    ),
   });
 }));
 

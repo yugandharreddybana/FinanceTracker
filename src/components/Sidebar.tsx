@@ -36,9 +36,9 @@ const nav: NavItem[] = [
   { path: '/app/reports', icon: BarChart3, label: 'Reports', color: 'text-blue-300', section: 'Analytics' },
   { path: '/app/categories', icon: Tag, label: 'Categories', color: 'text-slate-300', section: 'Analytics' },
   { path: '/app/health', icon: HeartPulse, label: 'Health Score', color: 'text-red-400', section: 'Intelligence' },
-  { path: '/app/carbon', icon: Leaf, label: 'Carbon', color: 'text-green-400', section: 'Intelligence' },
+
   { path: '/app/insights', icon: Sparkles, label: 'AI Oracle', color: 'text-purple-400', section: 'Intelligence' },
-  { path: '/app/family', icon: Users, label: 'Family', color: 'text-cyan-300', section: 'Workspace' },
+
   { path: '/app/audit', icon: ShieldCheck, label: 'Audit Log', color: 'text-slate-400', section: 'Workspace' },
   { path: '/app/settings', icon: Settings, label: 'Settings', color: 'text-slate-400', section: 'Workspace' },
   { path: '/app/approvals', icon: ShieldCheck, label: 'Approvals', color: 'text-purple-400', section: 'Workspace' },

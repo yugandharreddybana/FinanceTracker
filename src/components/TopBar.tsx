@@ -28,7 +28,7 @@ const PAGES: Record<string, { title: string; icon: React.ElementType }> = {
   reports: { title: 'Reports', icon: BarChart3 },
   categories: { title: 'Categories', icon: Tag },
   health: { title: 'Health Score', icon: HeartPulse },
-  carbon: { title: 'Carbon', icon: Leaf },
+
   review: { title: 'Monthly Review', icon: FileText },
   audit: { title: 'Audit Log', icon: ShieldCheck },
   family: { title: 'Family', icon: Users },
