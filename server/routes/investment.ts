@@ -52,6 +52,9 @@ router.get("/stock/:symbol", asyncHandler(async (req, res) => {
   const upper = symbol.toUpperCase();
   const apiKey = process.env.ALPHA_VANTAGE_API_KEY;
   if (!apiKey || apiKey.startsWith("your")) {
+    if (process.env.NODE_ENV === "production") {
+      throw new HttpError(503, "Market data is not configured");
+    }
     const row = CATALOG[upper];
     if (!row) throw new HttpError(404, "Stock not found. Configure ALPHA_VANTAGE_API_KEY for live prices.");
     res.json({

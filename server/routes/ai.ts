@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import { Decimal, money } from "../../shared/money.js";
 import { authMiddleware } from "../middleware/auth.js";
+import { consumeAiCredit } from "../services/subscription.js";
 import {
   normalizeProcessInputItems,
   sortBankAccountsFirst,
@@ -364,14 +365,22 @@ async function nvidiaChat(
     body.tool_choice = "auto";
   }
 
-  const response = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${NVIDIA_API_KEY}`,
-    },
-    body: JSON.stringify(body),
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+  let response: globalThis.Response;
+  try {
+    response = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${NVIDIA_API_KEY}`,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!response.ok) {
     const errText = await response.text();
@@ -1139,6 +1148,8 @@ router.post("/chat-stream", authMiddleware, aiLimiter, async (req, res) => {
       return res.status(400).json({ error: "Message too long (max 4000 characters)" });
     }
     if (!NVIDIA_API_KEY) return res.status(503).json({ error: "AI service not configured" });
+    const uid = (req as any).user?.uid;
+    if (uid) await consumeAiCredit(uid);
 
     const messages: NvidiaMessage[] = [
       {
@@ -1151,6 +1162,10 @@ router.post("/chat-stream", authMiddleware, aiLimiter, async (req, res) => {
       })),
       { role: "user", content: message },
     ];
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60_000);
+    req.on("close", () => controller.abort());
 
     const upstream = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
       method: "POST",
@@ -1165,9 +1180,11 @@ router.post("/chat-stream", authMiddleware, aiLimiter, async (req, res) => {
         max_tokens: 2500,
         stream: true,
       }),
+      signal: controller.signal,
     });
 
     if (!upstream.ok || !upstream.body) {
+      clearTimeout(timeout);
       const errText = await upstream.text().catch(() => "");
       if (!IS_PROD_AI) {
         console.error("[chat-stream] upstream error", upstream.status, errText.slice(0, 800));
@@ -1181,6 +1198,7 @@ router.post("/chat-stream", authMiddleware, aiLimiter, async (req, res) => {
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
 
     const reader = upstream.body.getReader();
     try {
@@ -1190,6 +1208,7 @@ router.post("/chat-stream", authMiddleware, aiLimiter, async (req, res) => {
         res.write(Buffer.from(value));
       }
     } finally {
+      clearTimeout(timeout);
       reader.releaseLock?.();
     }
     res.end();
@@ -1209,7 +1228,7 @@ router.post("/chat-stream", authMiddleware, aiLimiter, async (req, res) => {
 
 router.get("/forecast", (_req, res) => {
   res.status(405).set("Allow", "POST").json({
-    error: "Use POST /api/ai/forecast with JSON body: { currentNetWorth, monthlySavings, riskProfile }",
+    error: "POST only",
   });
 });
 

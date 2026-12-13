@@ -1,7 +1,8 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import crypto from "node:crypto";
-import { asyncHandler, assertId, requireUser } from "../lib/http.js";
+import { z } from "zod";
+import { asyncHandler, assertId, HttpError, requireUser } from "../lib/http.js";
 import { authMiddleware } from "../middleware/auth.js";
 import * as ledger from "../services/ledger.js";
 import * as resources from "../services/resources.js";
@@ -10,6 +11,12 @@ import * as family from "../services/family.js";
 import * as audit from "../services/audit.js";
 import { dashboardSnapshot } from "../services/resources.js";
 import { db } from "../lib/prisma.js";
+import {
+  vaultSeal,
+  vaultUnseal,
+  vaultDelete,
+  vaultList,
+} from "../services/vault.js";
 
 const router = Router();
 const strict = process.env.NODE_ENV === "production" || process.env.STRICT_PROXY_RATE_LIMIT === "true";
@@ -58,14 +65,37 @@ router.post("/transactions/:id/recategorise", asyncHandler(async (req, res) => {
   res.json(await ledger.recategoriseTransaction(requireUser(req).uid, assertId(req.params.id), String(req.body?.category || "")));
 }));
 
+const TXN_CACHE_TTL_MS = 3600 * 1000;
+const txnCache = new Map<string, { transactions: unknown[]; expiresAt: number }>();
+
 router.post("/sync-transactions", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const transactions = Array.isArray(req.body?.transactions) ? req.body.transactions : [];
-  await ledger.syncTransactions(requireUser(req).uid, transactions, req.body?.voidMissing === true);
+  if (transactions.length > 5000) {
+    throw new HttpError(413, "Payload exceeds 5,000 rows");
+  }
+  const byteSize = Buffer.byteLength(JSON.stringify(req.body ?? {}), "utf8");
+  if (byteSize > 1_000_000) {
+    throw new HttpError(413, "Payload exceeds 1,000,000 bytes");
+  }
+  await ledger.syncTransactions(user.uid, transactions, req.body?.voidMissing === true);
+  txnCache.set(`txn_cache:${user.uid}`, {
+    transactions,
+    expiresAt: Date.now() + TXN_CACHE_TTL_MS,
+  });
   res.json({ ok: true, count: transactions.length });
 }));
 
-router.get("/sync-transactions", asyncHandler(async (_req, res) => {
-  res.json({ transactions: [] });
+router.get("/sync-transactions", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const key = `txn_cache:${user.uid}`;
+  const entry = txnCache.get(key);
+  if (!entry || entry.expiresAt <= Date.now()) {
+    txnCache.delete(key);
+    res.json({ transactions: [] });
+    return;
+  }
+  res.json({ transactions: entry.transactions });
 }));
 
 function crud(
@@ -198,6 +228,7 @@ router.get("/mcp/sse", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
   const clientId = crypto.randomUUID();
   res.write(`event: endpoint\ndata: /api/finance/mcp/message?clientId=${clientId}\n\n`);
   const keepAlive = setInterval(() => res.write(": keep-alive\n\n"), 30000);
@@ -263,14 +294,39 @@ router.post("/mcp/message", asyncHandler(async (req, res) => {
     case "create_savings_goal":
       result = await resources.createGoal(user.uid, args);
       break;
-    case "update_budget":
-      result = await resources.updateBudget(user.uid, assertId(String(args.id || "")), args);
+    case "update_budget": {
+      const { spent: _spent, ...safeArgs } = args;
+      result = await resources.updateBudget(user.uid, assertId(String(args.id || "")), safeArgs);
       break;
+    }
     default:
       res.status(400).json({ error: "Unknown tool" });
       return;
   }
   res.json({ jsonrpc: "2.0", id, result });
+}));
+
+// Vault routes - owner-scoped secret storage
+router.get("/vault/secrets", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const entries = await vaultList(user.uid);
+  res.json({ entries });
+}));
+
+router.post("/vault/secrets", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    purpose: z.string().min(1).max(64),
+    plaintext: z.string().min(1),
+  }).parse(req.body);
+  const result = await vaultSeal(user.uid, body.purpose, body.plaintext);
+  res.status(201).json(result);
+}));
+
+router.delete("/vault/secrets/:id", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  await vaultDelete(user.uid, assertId(req.params.id));
+  res.status(204).end();
 }));
 
 export const financeRouter = router;

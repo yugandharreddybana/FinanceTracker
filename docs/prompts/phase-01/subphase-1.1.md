@@ -20,17 +20,17 @@ Before a manual precision rollback, confirm significant scale and integer width 
 
 ## 4. Deterministic behavior
 
-Use decimal.js precision 28 with half-even at the persistence boundary. Keep currency display rounding separate. Verify overflow after rounding and significant fractional digits before any migration narrowing.
+Use decimal.js precision 28 with half-even at the persistence boundary. Keep currency display rounding separate. Reuse `formatCurrency` delegation to `formatMoney`, including decimal input to abbreviated chart-axis formatting. Preserve optional-field null semantics. `signedTransactionImpact` produces the absolute scale-4 income, the negated absolute expense, and `0.0000` for unknown types. Verify overflow after rounding and significant fractional digits before any migration narrowing.
 
 ## 5. API and validation
 
-Use the existing `/api/finance` routes. Money, quantities, and rates in DTOs are plain decimal strings. Return the established 400 error shape for malformed values, JSON numbers at string-only boundaries, and precision overflow. Verify 14 money integer digits, 12 quantity integer digits, and 3 rate integer digits against their column scales. Keep confidence numeric.
+Use the existing `/api/finance` routes. Money, quantities, and rates in DTOs are plain decimal strings. Return the established 400 error shape for malformed values, JSON numbers outside the scoped legacy inputs, and precision overflow. Verify 14 money integer digits, 12 quantity integer digits, and 3 rate integer digits against their column scales. Keep confidence numeric. Return 400 `{ "error": "Money must be a decimal string" }` for invalid money tokens and 400 `{ "error": "Amount exceeds NUMERIC(18,4)" }` for money overflow. Use the analogous scale and precision for quantity and rates. Preserve the existing auth and CSRF wiring.
 
-Preserve the original plan’s transitional numeric-token compatibility on the finance fields it covered. The current helper accepts strings only, so treat this as a gap to verify. If legacy JSON numbers are supported, capture their exact token text at the scoped JSON parsing boundary before Express converts them to JavaScript numbers. Convert that text with decimal.js and keep all outbound money as strings. Existing React callers continue sending strings. Cover both inputs plus objects, arrays, booleans and overflow. Document any client compatibility decision explicitly before signing off.
+Preserve the original plan’s transitional numeric-token compatibility on the finance fields it covered. The current helper accepts strings only, so treat this as a gap to verify. For those legacy JSON numbers, capture their exact token text at the scoped JSON parsing boundary before Express converts them to JavaScript numbers. Convert that text with decimal.js and keep all outbound money as strings. Existing React callers continue sending strings. Cover both inputs plus objects, arrays, booleans and overflow. The original sunset is Phase 2.1, after the relevant Playwright clients send strings. Confidence remains a JSON number in the `0.00–1.00` range.
 
 ## 6. HITL and AI
 
-No new approval or model behavior.
+No new approval or model behavior. A failed quantity preflight is an operator stop. Report the affected IDs and leave the transaction rolled back.
 
 ## 7. Frontend behavior
 
@@ -41,6 +41,8 @@ Check money forms, including Smart Add and investment modals, for string-valued 
 ## 8. Required tests
 
 Test tie rounding, negative and zero values, max precision, overflow, invalid type, and `0.1 + 0.2`. On real PostgreSQL, compare old/new counts and sums and exercise both lossless and rejected quantity samples. Verify serialized responses and legacy JSON normalization where relevant. Run the existing login and dashboard smoke tests.
+
+Use 100 seeded pairs of scale-4 strings in `[-1000000, 1000000]`, checking that a sum plus its negation is `0.0000`. On PostgreSQL, inspect `information_schema.columns` to confirm `transactions.amount` is `(18,4)`. Verify fractional display on the dashboard when the fixture contains a fractional amount.
 
 Include tie vectors `1.00005 → 1.0000` and `1.00015 → 1.0002`, plain non-exponential serialization, and randomized addition/subtraction checks.
 

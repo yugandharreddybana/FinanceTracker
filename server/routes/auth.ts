@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { asyncHandler, HttpError, requireUser } from "../lib/http.js";
 import { issueCsrfToken } from "../lib/csrf.js";
 import { csrfCookieOptions, setAuthCookies, clearAuthCookies } from "../lib/cookies.js";
 import { authMiddleware } from "../middleware/auth.js";
-import { createAccessToken, createRefreshToken, verifyRefreshToken } from "../lib/jwt.js";
+import { createAccessToken, createOpaqueRefreshToken, createRefreshToken, hashRefreshToken, verifyRefreshToken } from "../lib/jwt.js";
 import { db } from "../lib/prisma.js";
 import {
   changePassword,
@@ -74,23 +75,60 @@ router.post("/demo-login", authLimiter, asyncHandler(async (_req, res) => {
 router.post("/refresh", asyncHandler(async (req, res) => {
   const refresh = req.cookies?.refresh_token;
   if (typeof refresh !== "string") throw new HttpError(401, "Unauthorized");
-  const claims = verifyRefreshToken(refresh);
-  if (!claims) throw new HttpError(401, "Unauthorized");
-  const updated = await db().appUser.updateMany({
-    where: { id: claims.uid, tokenVersion: claims.tokenVersion, deleted: false },
-    data: { tokenVersion: { increment: 1 } },
-  });
-  if (updated.count !== 1) throw new HttpError(401, "Unauthorized");
-  const user = await db().appUser.findUnique({ where: { id: claims.uid } });
-  if (!user) throw new HttpError(401, "Unauthorized");
-  const sessionUser = { uid: user.id, email: user.email || claims.email, name: user.displayName || claims.name, tokenVersion: user.tokenVersion };
-  setAuthCookies(res, createAccessToken(sessionUser), createRefreshToken(sessionUser));
+  const tokenHash = crypto.createHash("sha256").update(refresh).digest("hex");
+  const session = await db().refreshSession.findFirst({ where: { tokenHash } });
+  if (!session) throw new HttpError(401, "Unauthorized");
+  const now = new Date();
+  if (session.expiresAt < now) {
+    await db().refreshSession.delete({ where: { id: session.id } });
+    throw new HttpError(401, "Unauthorized");
+  }
+  const idleLimit = new Date(Date.now() - 60 * 60 * 1000);
+  if (session.lastActivityAt < idleLimit) {
+    await db().refreshSession.delete({ where: { id: session.id } });
+    throw new HttpError(401, "Unauthorized");
+  }
+  const user = await db().appUser.findUnique({ where: { id: session.userId } });
+  if (!user || user.deleted) {
+    await db().refreshSession.delete({ where: { id: session.id } });
+    throw new HttpError(401, "Unauthorized");
+  }
+  if (session.createdAt < (user.passwordChangedAt || new Date(0))) {
+    await db().refreshSession.delete({ where: { id: session.id } });
+    throw new HttpError(401, "Unauthorized");
+  }
+  if (session.tokenHash !== tokenHash) {
+    await db().refreshSession.deleteMany({ where: { userId: session.userId } });
+    throw new HttpError(401, "Unauthorized");
+  }
+  const newToken = createOpaqueRefreshToken();
+  const newTokenHash = hashRefreshToken(newToken);
+  await db().$transaction([
+    db().refreshSession.delete({ where: { id: session.id } }),
+    db().refreshSession.create({
+      data: {
+        id: crypto.randomUUID(),
+        userId: session.userId,
+        tokenHash: newTokenHash,
+        email: session.email,
+        displayName: session.displayName,
+        createdAt: now,
+        lastActivityAt: now,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    }),
+  ]);
+  const sessionUser = { uid: user.id, email: user.email || session.email, name: user.displayName || session.displayName || "", tokenVersion: user.tokenVersion };
+  setAuthCookies(res, createAccessToken(sessionUser), newToken);
   res.json({ user: { uid: sessionUser.uid, email: sessionUser.email, name: sessionUser.name } });
 }));
 
 router.post("/logout", authMiddleware, asyncHandler(async (req, res) => {
   const user = requireUser(req);
-  await db().appUser.update({ where: { id: user.uid }, data: { tokenVersion: { increment: 1 } } });
+  await db().$transaction([
+    db().appUser.update({ where: { id: user.uid }, data: { tokenVersion: { increment: 1 } } }),
+    db().refreshSession.deleteMany({ where: { userId: user.uid } }),
+  ]);
   clearAuthCookies(res);
   res.json({ ok: true });
 }));

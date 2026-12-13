@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { db } from "../lib/prisma.js";
 import { HttpError } from "../lib/http.js";
 import { hashPassword, newSalt, PASSWORD_ITERATIONS, verifyPassword } from "../lib/password.js";
-import { createAccessToken, createRefreshToken } from "../lib/jwt.js";
+import { createAccessToken, createRefreshToken, createOpaqueRefreshToken, hashRefreshToken } from "../lib/jwt.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LOCKOUT_THRESHOLD = 5;
@@ -129,10 +129,26 @@ function issueSession(user: { id: string; email: string | null; displayName: str
     name: user.displayName || "",
     tokenVersion: user.tokenVersion,
   };
+  const opaqueToken = createOpaqueRefreshToken();
+  const tokenHash = hashRefreshToken(opaqueToken);
+  const now = new Date();
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  void db().refreshSession.create({
+    data: {
+      id: crypto.randomUUID(),
+      userId: user.id,
+      tokenHash,
+      email: user.email || "",
+      displayName: user.displayName || "",
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt,
+    },
+  });
   return {
     user: publicUser(user),
     access: createAccessToken(sessionUser),
-    refresh: createRefreshToken(sessionUser),
+    refresh: opaqueToken,
     tokenVersion: user.tokenVersion,
   };
 }
@@ -147,16 +163,19 @@ export async function changePassword(userId: string, oldPassword: string, newPas
     throw new HttpError(400, "Invalid current password");
   }
   const salt = newSalt();
-  await db().appUser.update({
-    where: { id: userId },
-    data: {
-      salt,
-      passwordHash: hashPassword(newPassword, salt),
-      hashIterations: PASSWORD_ITERATIONS,
-      passwordChangedAt: new Date(),
-      tokenVersion: { increment: 1 },
-    },
-  });
+  await db().$transaction([
+    db().appUser.update({
+      where: { id: userId },
+      data: {
+        salt,
+        passwordHash: hashPassword(newPassword, salt),
+        hashIterations: PASSWORD_ITERATIONS,
+        passwordChangedAt: new Date(),
+        tokenVersion: { increment: 1 },
+      },
+    }),
+    db().refreshSession.deleteMany({ where: { userId } }),
+  ]);
 }
 
 export async function resetPasswordWithToken(email: string | undefined, token: string, newPassword: string): Promise<void> {
@@ -182,6 +201,7 @@ export async function resetPasswordWithToken(email: string | undefined, token: s
         tokenVersion: { increment: 1 },
       },
     }),
+    db().refreshSession.deleteMany({ where: { userId: user.id } }),
     db().passwordReset.delete({ where: { id: row.id } }),
   ]);
 }
@@ -262,13 +282,18 @@ export async function purgeUser(userId: string): Promise<void> {
   ]);
 }
 
-export async function ensureDemoUser(): Promise<void> {
-  const password = process.env.DEMO_PASSWORD;
-  if (!password) return;
-  const email = "demo@yugifinance.com";
+async function ensureSeedAccount(
+  email: string,
+  displayName: string,
+  password: string,
+  planTier: "FREE" | "PRO" | "ENTERPRISE",
+): Promise<void> {
   const existing = await db().appUser.findFirst({ where: { email } });
   if (existing) {
-    await db().appUser.update({ where: { id: existing.id }, data: { emailVerified: true, deleted: false } });
+    await db().appUser.update({
+      where: { id: existing.id },
+      data: { emailVerified: true, deleted: false, planTier },
+    });
     return;
   }
   const salt = newSalt();
@@ -277,14 +302,27 @@ export async function ensureDemoUser(): Promise<void> {
       id: crypto.randomUUID(),
       username: email,
       email,
-      displayName: "Demo",
+      displayName,
       passwordHash: hashPassword(password, salt),
       salt,
       hashIterations: PASSWORD_ITERATIONS,
       emailVerified: true,
-      // Demo workspace unlocks feature surfaces for local/e2e verification.
-      planTier: "ENTERPRISE",
+      planTier,
     },
   });
   await ensureProfile(user);
+}
+
+export async function ensureDemoUser(): Promise<void> {
+  const demoPassword = process.env.DEMO_PASSWORD;
+  if (demoPassword) {
+    await ensureSeedAccount("demo@yugifinance.com", "Demo", demoPassword, "FREE");
+  }
+  const adminSeedPassword = process.env.ADMIN_SEED_PASSWORD;
+  if (adminSeedPassword) {
+    await ensureSeedAccount("yugi@example.com", "Yugi", adminSeedPassword, "ENTERPRISE");
+    await ensureSeedAccount("free@yugifinance.com", "Free User", adminSeedPassword, "FREE");
+    await ensureSeedAccount("pro@yugifinance.com", "Pro User", adminSeedPassword, "PRO");
+    await ensureSeedAccount("enterprise@yugifinance.com", "Enterprise User", adminSeedPassword, "ENTERPRISE");
+  }
 }

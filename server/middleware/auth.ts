@@ -1,23 +1,63 @@
+import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
-import { createAccessToken, createRefreshToken, verifyAccessToken, verifyRefreshToken } from "../lib/jwt.js";
+import { createAccessToken, createOpaqueRefreshToken, hashRefreshToken, verifyAccessToken } from "../lib/jwt.js";
 import { accessCookieOptions, refreshCookieOptions, setAuthCookies } from "../lib/cookies.js";
 import { db } from "../lib/prisma.js";
 
-async function rotateRefresh(refreshToken: string): Promise<{ uid: string; email: string; name: string; tokenVersion: number } | null> {
-  const claims = verifyRefreshToken(refreshToken);
-  if (!claims) return null;
-  const updated = await db().appUser.updateMany({
-    where: { id: claims.uid, tokenVersion: claims.tokenVersion, deleted: false },
-    data: { tokenVersion: { increment: 1 } },
-  });
-  if (updated.count !== 1) return null;
-  const user = await db().appUser.findUnique({ where: { id: claims.uid } });
-  if (!user || user.deleted) return null;
+interface RotatedSession {
+  uid: string;
+  email: string;
+  name: string;
+  tokenVersion: number;
+  refreshToken: string;
+}
+
+async function rotateRefresh(refreshToken: string): Promise<RotatedSession | null> {
+  const tokenHash = hashRefreshToken(refreshToken);
+  const session = await db().refreshSession.findFirst({ where: { tokenHash } });
+  if (!session) return null;
+  const now = new Date();
+  if (session.expiresAt < now) {
+    await db().refreshSession.delete({ where: { id: session.id } });
+    return null;
+  }
+  const idleLimit = new Date(Date.now() - 60 * 60 * 1000);
+  if (session.lastActivityAt < idleLimit) {
+    await db().refreshSession.delete({ where: { id: session.id } });
+    return null;
+  }
+  const user = await db().appUser.findUnique({ where: { id: session.userId } });
+  if (!user || user.deleted) {
+    await db().refreshSession.delete({ where: { id: session.id } });
+    return null;
+  }
+  if (session.createdAt < (user.passwordChangedAt || new Date(0))) {
+    await db().refreshSession.delete({ where: { id: session.id } });
+    return null;
+  }
+  const newToken = createOpaqueRefreshToken();
+  const newTokenHash = hashRefreshToken(newToken);
+  await db().$transaction([
+    db().refreshSession.delete({ where: { id: session.id } }),
+    db().refreshSession.create({
+      data: {
+        id: crypto.randomUUID(),
+        userId: session.userId,
+        tokenHash: newTokenHash,
+        email: session.email,
+        displayName: session.displayName,
+        createdAt: now,
+        lastActivityAt: now,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    }),
+  ]);
   return {
     uid: user.id,
-    email: user.email || claims.email,
-    name: user.displayName || claims.name,
+    email: user.email || session.email,
+    name: user.displayName || session.displayName || "",
     tokenVersion: user.tokenVersion,
+    refreshToken: newToken,
   };
 }
 
@@ -34,10 +74,9 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
         if (rotated) {
           const now = Math.floor(Date.now() / 1000);
           const access = createAccessToken(rotated, now);
-          const nextRefresh = createRefreshToken(rotated);
-          setAuthCookies(res, access, nextRefresh);
+          setAuthCookies(res, access, rotated.refreshToken);
           req.cookies.auth_token = access;
-          req.cookies.refresh_token = nextRefresh;
+          req.cookies.refresh_token = rotated.refreshToken;
           claims = verifyAccessToken(access);
         }
       }

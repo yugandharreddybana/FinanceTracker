@@ -10,6 +10,8 @@
 
 Use the [Phase 1 master prompt](prompts/phase-01/PHASE_01_MASTER.md) to resume work. The earlier audit and Phase 1.1 verification report record historical implementation evidence. The current code, Prisma migrations, and this plan govern new work.
 
+The Phase 1 prompts carry forward the original business requirements. Existing behavior is the starting point for verification. When it differs from a requirement, the sub-phase prompt identifies the target and the current implementation path. Phase 1.5 covers runtime and deployment parity because Express remains the application server.
+
 ## 1. Executive architecture
 
 ### 1.1 Decisions
@@ -19,7 +21,7 @@ Use the [Phase 1 master prompt](prompts/phase-01/PHASE_01_MASTER.md) to resume w
 - **AD-03. Express is the application server.** Keep the shared Express app in `server/app.ts` and route/service modules in `server/`. Reuse Prisma transactions, shared decimal.js helpers and Zod for request validation. React sends credentialed same-origin API requests by default.
 - **AD-04. Deterministic finance.** Finance modules compute values with shared decimal utilities. Later phases store outputs and provenance in calculation records. Phase 1 preserves the current AI endpoints and `meta/llama-3.3-70b-instruct`.
 - **AD-05. Zero-loss migrations.** Add forward migrations to the existing Prisma history. Confirm deployed migration history before altering any baseline and verify data with row counts and exact sums.
-- **AD-06. Test boundaries.** Use disposable PostgreSQL and provider HTTP fixtures. Preserve the existing quote fallback until the Phase 5 provider replacement.
+- **AD-06. Test boundaries.** Use disposable PostgreSQL and provider HTTP fixtures. Retain the existing quote catalog for development only until the Phase 5 provider replacement. Unconfigured production quotes return 503.
 - **AD-07. Reuse dependencies.** Use the installed decimal.js, Stripe SDK, Zod, Prisma, Node test runner, and Playwright. The PostgreSQL 16 pgvector CI service already exists. Evaluate `lightweight-charts` when candlesticks arrive in Phase 6.
 
 ### 1.2 Runtime
@@ -124,7 +126,7 @@ Tier 2 approve re-checks ownership and validates inputs with Zod, re-runs the de
 | Confidence | `NUMERIC(3,2)` | Model confidence 0.00–1.00 | Unchanged. Not money |
 | Intermediate | decimal.js precision 28 with `ROUND_HALF_EVEN` | Products before the final round | Round only when writing a column or a `calculation_runs` output |
 
-JSON money is a string matching `^-?\d{1,14}(\.\d{1,4})?$`. Quantity strings match `^-?\d{1,12}(\.\d{1,6})?$`. Validate strings before converting to decimal.js or Prisma decimals. Keep money out of JavaScript `number` arithmetic.
+JSON money is a string matching `^-?\d{1,14}(\.\d{1,4})?$`. Quantity strings match `^-?\d{1,12}(\.\d{1,6})?$`. Validate strings before converting to decimal.js or Prisma decimals. Phase 1.1 verifies transitional support for exact numeric tokens on the legacy finance inputs. Preserve token text before JavaScript number parsing and serialize money as decimal strings.
 
 Display: `formatCurrency` uses decimal.js, then `Intl` at the currency's minor units (INR 2, JPY 0, BHD 3). Display rounding does not write back.
 
@@ -196,7 +198,7 @@ Preserve the unique partial index on current original sources and the deferred `
 
 Backfill with `backfillJournalEntries(userId)` through an explicit operator workflow. Reconcile source rows, zeros and other skips, and projected debit and credit totals. Expense debits the expense account and credits its bank asset. Income debits its bank asset and credits the income account. Use the existing category and suspense fallbacks. Existing bank balances remain checkpoints. Repeated backfills leave the journal unchanged.
 
-For later deterministic modules, extend the existing `CalculationRun` model for per-user access and input provenance where needed. Link each new deterministic calculation to its formula version, input hash, result, and consuming record. Preserve compatibility with existing entries whose calculation ID is null.
+Use `CalculationRun` for each new or backfilled journal posting in Phase 1.2 with domain `journal_post` and version `journal_post_v1`. Extend the model for owner and input provenance using a forward migration as needed. Preserve compatibility with existing entries whose calculation ID is null. The canonical journal hash input for new entries is UTF-8 `v1|userId|sourceType|sourceId|entryDate|currency|lineNo:side:accountCode:amount`, with lines ordered by line number and amounts at scale 4. Retain existing stored hashes.
 
 ### 3.3 Security tables (Sub-Phase 1.3, target additions)
 
@@ -325,7 +327,7 @@ CREATE TABLE finance_app.document_chunks (
     embedding       vector,
     embedding_model VARCHAR(160),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (user_id, source_type, source_id, chunk_index)
+    UNIQUE (source_type, source_id, chunk_index)
 );
 CREATE INDEX idx_chunks_user ON finance_app.document_chunks (user_id);
 ```
@@ -415,7 +417,7 @@ Phase 1 tests that protect the kernel these edges sit on:
 
 Later phases call these. They do not invent parallel money paths.
 
-**C1. Money JSON.** Money, rates and quantities use plain decimal strings. Validate scale and precision at the boundary and preserve numeric confidence fields.
+**C1. Money JSON.** Money, rates and quantities use plain decimal strings. Validate scale and precision at the boundary and preserve numeric confidence fields. Handle transitional numeric tokens on the scoped legacy inputs as specified in Phase 1.1.
 
 **C2. Posting.** Extend the existing ledger service for new source types. Pass source metadata, positive balanced lines and the deterministic calculation ID into the transactional posting path. Keep the transaction DTO stable.
 
@@ -427,7 +429,7 @@ Later phases call these. They do not invent parallel money paths.
 
 **C6. Idempotency.** `POST /api/finance/transactions` accepts `X-Idempotency-Key`. Verify one original across retries and preserve source uniqueness at the database layer.
 
-**C7. Auth.** Use the credentialed frontend client and existing Express auth and CSRF middleware. Same-origin `/api` is the default. Auth cookies are HttpOnly and Secure in production. Mutations use `ft_csrf` and `X-CSRF-Token`. See 1.3 for refresh sessions and deployment checks.
+**C7. Auth.** Use the credentialed frontend client and existing Express auth and CSRF middleware. Same-origin `/api` is the default. Auth cookies are HttpOnly and Secure in production. Same-origin uses Lax. If a supported deployment requires cross-site cookies, verify `SameSite=None; Secure`, credentialed CORS, and browser behavior together. Mutations use `ft_csrf` and `X-CSRF-Token`. See 1.3 for refresh sessions and deployment checks.
 
 **C8. Time.** Business calendars use `Asia/Kolkata`. Database timestamps are `timestamptz` UTC. NSE square-off is 15:05 IST. Intraday grade is 15:40 IST. Swing grade is 15:45 IST.
 

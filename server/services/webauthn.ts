@@ -9,7 +9,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simp
 import { db } from "../lib/prisma.js";
 import { HttpError } from "../lib/http.js";
 import { open, seal } from "../lib/secretBox.js";
-import { createAccessToken, createRefreshToken } from "../lib/jwt.js";
+import { createAccessToken, createOpaqueRefreshToken, hashRefreshToken } from "../lib/jwt.js";
 
 function rpID(): string {
   return process.env.WEBAUTHN_RP_ID || "localhost";
@@ -124,10 +124,26 @@ export async function verifyLogin(body: AuthenticationResponseJSON) {
   const user = await db().appUser.findUnique({ where: { id: authenticator.userId } });
   if (!user || user.deleted) throw new HttpError(401, "Unauthorized");
   const sessionUser = { uid: user.id, email: user.email || "", name: user.displayName || "", tokenVersion: user.tokenVersion };
+  const opaqueToken = createOpaqueRefreshToken();
+  const tokenHash = hashRefreshToken(opaqueToken);
+  const now = new Date();
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  await db().refreshSession.create({
+    data: {
+      id: crypto.randomUUID(),
+      userId: user.id,
+      tokenHash,
+      email: user.email || "",
+      displayName: user.displayName || "",
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt,
+    },
+  });
   return {
     user: { uid: user.id, email: user.email || "", name: user.displayName || "" },
     access: createAccessToken(sessionUser),
-    refresh: createRefreshToken(sessionUser),
+    refresh: opaqueToken,
   };
 }
 

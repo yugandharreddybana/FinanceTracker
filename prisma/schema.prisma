@@ -370,6 +370,66 @@ model LoginLockout {
   @@schema("finance_app")
 }
 
+model RefreshSession {
+  id             String   @id @db.VarChar(255)
+  userId         String   @map("user_id") @db.VarChar(255)
+  tokenHash      String   @map("token_hash") @db.VarChar(128)
+  email          String   @db.VarChar(255)
+  displayName    String?  @map("display_name") @db.VarChar(255)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastActivityAt DateTime @map("last_activity_at") @db.Timestamptz(6)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_refresh_sessions_user_id")
+  @@index([tokenHash], map: "idx_refresh_sessions_token_hash")
+  @@map("refresh_sessions")
+  @@schema("finance_app")
+}
+
+model SecretVault {
+  id          String   @id @db.VarChar(255)
+  userId      String   @map("user_id") @db.VarChar(255)
+  purpose     String   @db.VarChar(64)
+  nonce       String   @db.VarChar(255)
+  ciphertext  String   @db.VarChar(255)
+  keyVersion  Int      @default(1) @map("key_version")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_secret_vault_user_id")
+  @@map("secret_vault")
+  @@schema("finance_app")
+}
+
+model RateLimitCounter {
+  bucketKey   String   @id @db.VarChar(200) @map("bucket_key")
+  windowStart DateTime @map("window_start") @db.Timestamptz(6)
+  hits        Int      @default(0)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@map("rate_limit_counters")
+  @@schema("finance_app")
+}
+
+model JobLock {
+  lockName    String   @id @db.VarChar(128) @map("lock_name")
+  owner       String   @db.VarChar(128)
+  acquiredAt  DateTime @default(now()) @map("acquired_at") @db.Timestamptz(6)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@map("job_locks")
+  @@schema("finance_app")
+}
+
+model CacheEntry {
+  cacheKey   String   @id @db.VarChar(200) @map("cache_key")
+  payload    Json     @db.Json
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt], map: "idx_cache_entries_expires_at")
+  @@map("cache_entries")
+  @@schema("finance_app")
+}
+
 model LedgerAccount {
   id          String   @id @db.VarChar(255)
   userId      String   @map("user_id") @db.VarChar(255)

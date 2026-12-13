@@ -12,11 +12,11 @@ Inspect `.github/workflows/ci.yml`, `docker-compose.yml`, `package.json`, `serve
 
 ## 3. Database and migration
 
-Use the existing `pgvector/pgvector:pg16` CI service and Prisma migration commands. Apply tracked migrations to an empty database and exercise upgrade/replay behavior with representative old data. Use isolated test users or schemas and scoped cleanup. Keep test configuration pointed at a disposable database.
+Use the existing `pgvector/pgvector:pg16` CI service and Prisma migration commands. Apply tracked migrations to an empty database and exercise upgrade/replay behavior with representative old data. Use isolated test users or schemas and scoped cleanup. Keep test configuration pointed at a disposable direct PostgreSQL connection. Use one provisioned service for the CI suite, check extension availability up front, and release owned local test resources after the run.
 
 ## 4. Deterministic behavior
 
-Assert exact scale and roundtrip semantics, rollback of invalid postings at commit, concurrent idempotency, reversals, and backfill equality. Verify both append-only audit logs and a database-level failure path.
+Assert exact scale and roundtrip semantics, rollback of invalid postings at commit, concurrent idempotency, reversals, and backfill equality. Verify both append-only audit logs and a database-level failure path. Post `0.1000` and `0.2000` through the normal service and assert per-entry debit and credit totals. A `10.0000` debit against `9.9999` credit must fail commit and leave no entry row. Verify SQL exact addition equals `0.3000` and replay the quantity guard using `1.1234567`.
 
 ## 5. API and validation
 
@@ -26,7 +26,7 @@ Retain an opt-in live health smoke using the existing smoke script where possibl
 
 ## 6. HITL and AI
 
-Verify queue decisions leave journal counts unchanged. Assert owner scope, valid state transitions, and append-only audit on real PostgreSQL.
+Verify queue decisions leave journal counts unchanged. Assert owner scope, valid state transitions, and append-only audit on real PostgreSQL. A Tier 2 `BUILD_EXECUTION` proposal and approval records `PROPOSED` and `APPROVED`, and writes zero journal lines. Verify the outbound AI request still uses `meta/llama-3.3-70b-instruct`.
 
 ## 7. Frontend behavior
 
@@ -36,7 +36,7 @@ Use the existing Playwright setup for login, dashboard, and approvals. Work with
 
 Cover the 1.1–1.6 gates in CI. Ensure critical database suites fail when prerequisites are missing instead of silently skipping. Keep pure decimal tests independently runnable and run migrations before database suites.
 
-Store captured provider responses under a test-only fixture directory and verify production does not read it. Include the NVIDIA SSE fixture from 1.4 and verify auth with test-signed credentials through the real middleware. Check exact SQL `NUMERIC` addition and the unchanged pure tests. Keep CI free of real provider credentials.
+Store captured provider responses under a test-only fixture directory and verify production does not read it. Include the NVIDIA SSE fixture from 1.4 and verify auth with test-signed credentials through the real middleware. Check exact SQL `NUMERIC` addition and the unchanged pure tests. Keep CI free of real provider credentials. Run the vault roundtrip with a test-only key, verify signed auth and CSRF through HTTP, and avoid shipping fixture loaders inside the production server or Vite bundle.
 
 ## 9. Verification and sign-off
 
