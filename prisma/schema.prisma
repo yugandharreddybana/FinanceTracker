@@ -497,14 +497,290 @@ model CalculationRun {
 }
 
 model NetWorthSnapshot {
-  id          String   @id @db.VarChar(255)
-  userId      String   @map("user_id") @db.VarChar(255)
-  snapshotDate DateTime @map("snapshot_date") @db.Timestamptz(6)
-  totalNetWorth Decimal @map("total_net_worth") @db.Decimal(18, 4)
-  currency    String   @db.VarChar(10)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id               String   @id @db.VarChar(255)
+  userId           String   @map("user_id") @db.VarChar(255)
+  snapshotDate     DateTime @map("snapshot_date") @db.Timestamptz(6)
+  assetsTotal      Decimal  @default(0) @map("assets_total") @db.Decimal(18, 4)
+  liabilitiesTotal Decimal  @default(0) @map("liabilities_total") @db.Decimal(18, 4)
+  totalNetWorth    Decimal  @map("total_net_worth") @db.Decimal(18, 4)
+  currency         String   @db.VarChar(10)
+  calculationRunId String?  @map("calculation_run_id") @db.VarChar(255)
+  version          Int      @default(1)
+  supersededById   String?  @map("superseded_by_id") @db.VarChar(255)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([userId], map: "idx_net_worth_snapshots_user_id")
+  @@index([userId, snapshotDate, supersededById], map: "idx_net_worth_snapshots_current")
   @@map("net_worth_snapshots")
+  @@schema("finance_app")
+}
+
+model HitlActionQueue {
+  id             String   @id @db.VarChar(255)
+  userId         String   @map("user_id") @db.VarChar(255)
+  checkpoint     String   @map("checkpoint") @db.VarChar(40)
+  riskTier       Int      @map("risk_tier")
+  status         String   @map("status") @db.VarChar(20)
+  title          String   @db.VarChar(200)
+  proposalJson   Json     @map("proposal_json")
+  editedJson     Json?    @map("edited_json")
+  diffJson       Json     @map("diff_json")
+  citedCalcIds   String[] @map("cited_calc_ids") @default([])
+  citedRecordIds String[] @map("cited_record_ids") @default([])
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedAt      DateTime? @map("decided_at") @db.Timestamptz(6)
+  decidedBy      String?  @map("decided_by") @db.VarChar(255)
+
+  @@index([userId], map: "idx_hitl_action_queue_user_id")
+  @@index([status], map: "idx_hitl_action_queue_status")
+  @@map("hitl_action_queue")
+  @@schema("finance_app")
+}
+
+model HitlAuditLog {
+  id          String   @id @db.VarChar(255)
+  actionId    String   @map("action_id") @db.VarChar(255)
+  event       String   @db.VarChar(32)
+  actorId     String   @map("actor_id") @db.VarChar(255)
+  payload     Json     @db.Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([actionId], map: "idx_hitl_audit_log_action_id")
+  @@map("hitl_audit_log")
+  @@schema("finance_app")
+}
+
+model AiModelRegistry {
+  role             String   @id @db.VarChar(32)
+  slug             String   @db.VarChar(160)
+  fallbackSlug     String?  @map("fallback_slug") @db.VarChar(160)
+  embeddingDims    Int?     @map("embedding_dimensions")
+  updatedAt        DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("ai_model_registry")
+  @@schema("finance_app")
+}
+
+model DocumentChunk {
+  id             String   @id @db.VarChar(255)
+  userId         String   @map("user_id") @db.VarChar(255)
+  sourceType     String   @map("source_type") @db.VarChar(40)
+  sourceId       String   @map("source_id") @db.VarChar(64)
+  chunkIndex     Int      @map("chunk_index")
+  content        String   @db.Text
+  embedding      String?  @map("embedding") @db.VarChar(2000)
+  embeddingModel String?  @map("embedding_model") @db.VarChar(160)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_document_chunks_user_id")
+  @@index([sourceType, sourceId], map: "idx_document_chunks_source")
+  @@map("document_chunks")
+  @@schema("finance_app")
+}
+
+model StatementImport {
+  id         String   @id @db.VarChar(255)
+  userId     String   @map("user_id") @db.VarChar(255)
+  accountId  String   @map("account_id") @db.VarChar(255)
+  sha256     String   @db.VarChar(64)
+  filename   String   @db.VarChar(255)
+  rowCount   Int      @map("row_count")
+  status     String   @db.VarChar(32)
+  approvalId String?  @map("approval_id") @db.VarChar(255)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([userId, sha256], map: "uq_statement_imports_user_sha256")
+  @@index([userId], map: "idx_statement_imports_user_id")
+  @@map("statement_imports")
+  @@schema("finance_app")
+}
+
+model CreditCard {
+  id              String   @id @db.VarChar(255)
+  userId          String   @map("user_id") @db.VarChar(255)
+  bankAccountId   String?  @map("bank_account_id") @db.VarChar(255)
+  name            String   @db.VarChar(160)
+  issuer          String   @db.VarChar(120)
+  last4           String   @db.VarChar(4)
+  creditLimit     Decimal  @map("credit_limit") @db.Decimal(18, 4)
+  currentBalance  Decimal  @default(0) @map("current_balance") @db.Decimal(18, 4)
+  unbilledAmount  Decimal  @default(0) @map("unbilled_amount") @db.Decimal(18, 4)
+  currency        String   @default("INR") @db.VarChar(10)
+  billingDay      Int      @default(1) @map("billing_day")
+  dueDay          Int      @default(20) @map("due_day")
+  deleted         Boolean  @default(false)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_credit_cards_user_id")
+  @@map("credit_cards")
+  @@schema("finance_app")
+}
+
+model CardCycle {
+  id             String   @id @db.VarChar(255)
+  userId         String   @map("user_id") @db.VarChar(255)
+  cardId         String   @map("card_id") @db.VarChar(255)
+  statementDate  DateTime @map("statement_date") @db.Timestamptz(6)
+  dueDate        DateTime @map("due_date") @db.Timestamptz(6)
+  mad            Decimal  @db.Decimal(18, 4)
+  tad            Decimal  @db.Decimal(18, 4)
+  status         String   @default("OPEN") @db.VarChar(24)
+  version        Int      @default(1)
+  supersededById String?  @map("superseded_by_id") @db.VarChar(255)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, cardId], map: "idx_card_cycles_user_card")
+  @@map("card_cycles")
+  @@schema("finance_app")
+}
+
+model CardSettlement {
+  id                  String   @id @db.VarChar(255)
+  userId              String   @map("user_id") @db.VarChar(255)
+  cardId              String   @map("card_id") @db.VarChar(255)
+  sourceAccountId     String   @map("source_account_id") @db.VarChar(255)
+  amount              Decimal  @db.Decimal(18, 4)
+  appliedToMad        Decimal  @map("applied_to_mad") @db.Decimal(18, 4)
+  appliedToTad        Decimal  @map("applied_to_tad") @db.Decimal(18, 4)
+  appliedToUnbilled   Decimal  @map("applied_to_unbilled") @db.Decimal(18, 4)
+  overpayment         Decimal  @db.Decimal(18, 4)
+  forfeitsInterestFree Boolean @default(false) @map("forfeits_interest_free")
+  journalEntryId      String   @map("journal_entry_id") @db.VarChar(255)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, cardId], map: "idx_card_settlements_user_card")
+  @@map("card_settlements")
+  @@schema("finance_app")
+}
+
+model CardRefund {
+  id              String   @id @db.VarChar(255)
+  userId          String   @map("user_id") @db.VarChar(255)
+  cardId          String   @map("card_id") @db.VarChar(255)
+  originalEntryId String   @map("original_entry_id") @db.VarChar(255)
+  scenario        String   @db.VarChar(32)
+  amount          Decimal  @db.Decimal(18, 4)
+  journalEntryId  String   @map("journal_entry_id") @db.VarChar(255)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, cardId], map: "idx_card_refunds_user_card")
+  @@map("card_refunds")
+  @@schema("finance_app")
+}
+
+model CardEmi {
+  id                   String   @id @db.VarChar(255)
+  userId               String   @map("user_id") @db.VarChar(255)
+  cardId               String   @map("card_id") @db.VarChar(255)
+  principal            Decimal  @db.Decimal(18, 4)
+  outstandingPrincipal Decimal  @map("outstanding_principal") @db.Decimal(18, 4)
+  interestRate         Decimal  @map("interest_rate") @db.Decimal(10, 4)
+  tenureMonths         Int      @map("tenure_months")
+  isNoCost             Boolean  @default(false) @map("is_no_cost")
+  subsidyAmount        Decimal  @default(0) @map("subsidy_amount") @db.Decimal(18, 4)
+  monthlyInstallment   Decimal  @map("monthly_installment") @db.Decimal(18, 4)
+  journalEntryId       String   @map("journal_entry_id") @db.VarChar(255)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, cardId], map: "idx_card_emis_user_card")
+  @@map("card_emis")
+  @@schema("finance_app")
+}
+
+model RewardRuleVersion {
+  id            String   @id @db.VarChar(255)
+  userId        String   @map("user_id") @db.VarChar(255)
+  cardId        String   @map("card_id") @db.VarChar(255)
+  rulesJson     Json     @map("rules_json")
+  effectiveFrom DateTime @map("effective_from") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, cardId], map: "idx_reward_rule_versions_user_card")
+  @@map("reward_rule_versions")
+  @@schema("finance_app")
+}
+
+model CardAddon {
+  id         String   @id @db.VarChar(255)
+  userId     String   @map("user_id") @db.VarChar(255)
+  cardId     String   @map("card_id") @db.VarChar(255)
+  holderName String   @map("holder_name") @db.VarChar(160)
+  last4      String   @db.VarChar(4)
+  subLimit   Decimal? @map("sub_limit") @db.Decimal(18, 4)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, cardId], map: "idx_card_addons_user_card")
+  @@map("card_addons")
+  @@schema("finance_app")
+}
+
+model Subscription {
+  id                 String   @id @db.VarChar(255)
+  userId             String   @map("user_id") @db.VarChar(255)
+  recurringPaymentId String?  @map("recurring_payment_id") @db.VarChar(255)
+  name               String   @db.VarChar(160)
+  merchant           String   @db.VarChar(160)
+  amount             Decimal  @db.Decimal(18, 4)
+  currency           String   @default("INR") @db.VarChar(10)
+  cadence            String   @default("MONTHLY") @db.VarChar(24)
+  nextBillingDate    DateTime @map("next_billing_date") @db.Timestamptz(6)
+  status             String   @default("ACTIVE") @db.VarChar(24)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_subscriptions_user_id")
+  @@map("subscriptions")
+  @@schema("finance_app")
+}
+
+model SubscriptionCharge {
+  id             String   @id @db.VarChar(255)
+  userId         String   @map("user_id") @db.VarChar(255)
+  subscriptionId String   @map("subscription_id") @db.VarChar(255)
+  merchant       String   @db.VarChar(160)
+  amount         Decimal  @db.Decimal(18, 4)
+  currency       String   @default("INR") @db.VarChar(10)
+  fxRate         Decimal? @map("fx_rate") @db.Decimal(18, 6)
+  markupAmount   Decimal? @map("markup_amount") @db.Decimal(18, 4)
+  gstAmount      Decimal? @map("gst_amount") @db.Decimal(18, 4)
+  chargeDate     DateTime @map("charge_date") @db.Timestamptz(6)
+  matchHash      String?  @map("match_hash") @db.VarChar(64)
+  matchStatus    String   @default("UNMATCHED") @map("match_status") @db.VarChar(24)
+  journalEntryId String?  @map("journal_entry_id") @db.VarChar(255)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, subscriptionId], map: "idx_subscription_charges_user_sub")
+  @@map("subscription_charges")
+  @@schema("finance_app")
+}
+
+model FreeTrial {
+  id           String   @id @db.VarChar(255)
+  userId       String   @map("user_id") @db.VarChar(255)
+  serviceName  String   @map("service_name") @db.VarChar(160)
+  trialEndsAt  DateTime @map("trial_ends_at") @db.Timestamptz(6)
+  postTrialAmt Decimal  @map("post_trial_amt") @db.Decimal(18, 4)
+  currency     String   @default("INR") @db.VarChar(10)
+  status       String   @default("ACTIVE") @db.VarChar(24)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_free_trials_user_id")
+  @@map("free_trials")
+  @@schema("finance_app")
+}
+
+model EMandate {
+  id        String   @id @db.VarChar(255)
+  userId    String   @map("user_id") @db.VarChar(255)
+  merchant  String   @db.VarChar(160)
+  category  String   @default("GENERAL") @db.VarChar(32)
+  maxAmount Decimal  @map("max_amount") @db.Decimal(18, 4)
+  currency  String   @default("INR") @db.VarChar(10)
+  flag      String   @default("OK") @db.VarChar(32)
+  status    String   @default("ACTIVE") @db.VarChar(24)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_e_mandates_user_id")
+  @@map("e_mandates")
   @@schema("finance_app")
 }

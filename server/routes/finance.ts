@@ -5,6 +5,13 @@ import { z } from "zod";
 import { asyncHandler, assertId, HttpError, requireUser } from "../lib/http.js";
 import { authMiddleware } from "../middleware/auth.js";
 import * as ledger from "../services/ledger.js";
+import * as statementImport from "../services/statementImport.js";
+import * as payslip from "../services/payslip.js";
+import * as splits from "../services/splits.js";
+import * as transfers from "../services/transfers.js";
+import * as snapshots from "../services/snapshots.js";
+import * as cards from "../services/cards.js";
+import * as subscriptions from "../services/subscriptions.js";
 import * as resources from "../services/resources.js";
 import * as loans from "../services/loans.js";
 import * as family from "../services/family.js";
@@ -17,6 +24,15 @@ import {
   vaultDelete,
   vaultList,
 } from "../services/vault.js";
+import {
+  hitlCreate as hitlCreateService,
+  hitlList as hitlListService,
+  hitlGet as hitlGetService,
+  hitlApprove as hitlApproveService,
+  hitlEdit as hitlEditService,
+  hitlReject as hitlRejectService,
+  hitlGetAiModels as hitlGetAiModelsService,
+} from "../services/hitl.js";
 
 const router = Router();
 const strict = process.env.NODE_ENV === "production" || process.env.STRICT_PROXY_RATE_LIMIT === "true";
@@ -327,6 +343,436 @@ router.delete("/vault/secrets/:id", asyncHandler(async (req, res) => {
   const user = requireUser(req);
   await vaultDelete(user.uid, assertId(req.params.id));
   res.status(204).end();
+}));
+
+// HITL routes - owner-scoped human-in-the-loop proposals
+router.get("/hitl", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const status = typeof req.query.status === "string" ? req.query.status : undefined;
+  const entries = await hitlListService(user.uid, status);
+  res.json({ entries });
+}));
+
+router.get("/hitl/:id", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const entry = await hitlGetService(user.uid, assertId(req.params.id));
+  res.json(entry);
+}));
+
+router.post("/hitl", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    checkpoint: z.string(),
+    riskTier: z.coerce.number().int().min(0).max(2),
+    title: z.string().min(1).max(200),
+    proposalJson: z.record(z.any()),
+    citedCalcIds: z.array(z.string()).optional(),
+    citedRecordIds: z.array(z.string()).optional(),
+  }).parse(req.body);
+  const result = await hitlCreateService(user.uid, {
+    checkpoint: body.checkpoint,
+    riskTier: body.riskTier,
+    title: body.title,
+    proposalJson: body.proposalJson,
+    citedCalcIds: body.citedCalcIds,
+    citedRecordIds: body.citedRecordIds,
+  });
+  res.status(201).json(result);
+}));
+
+router.post("/hitl/:id/approve", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const result = await hitlApproveService(user.uid, assertId(req.params.id));
+  res.json(result);
+}));
+
+router.post("/hitl/:id/edit", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    proposalJson: z.record(z.any()),
+  }).parse(req.body);
+  const result = await hitlEditService(user.uid, assertId(req.params.id), { proposalJson: body.proposalJson });
+  res.json(result);
+}));
+
+router.post("/hitl/:id/reject", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    reason: z.string().max(500).optional(),
+  }).parse(req.body);
+  const result = await hitlRejectService(user.uid, assertId(req.params.id), { reason: body.reason });
+  res.json(result);
+}));
+
+// AI model registry
+router.get("/hitl/ai/models", asyncHandler(async (_req, res) => {
+  const models = await hitlGetAiModelsService();
+  res.json({ models });
+}));
+
+router.get("/imports", asyncHandler(async (req, res) => {
+  res.json(await statementImport.listStatementImports(requireUser(req).uid));
+}));
+
+router.post("/imports/csv", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    accountId: z.string().min(1).max(255),
+    filename: z.string().min(1).max(255),
+    csvText: z.string().min(1).max(1_000_000),
+    openingBalance: z.string().optional(),
+    closingBalance: z.string().optional(),
+  }).parse(req.body);
+  const result = await statementImport.importStatementCsv(user.uid, body);
+  res.status(result.status === "NEEDS_REVIEW" ? 202 : 201).json(result);
+}));
+
+router.get("/payslips", asyncHandler(async (req, res) => {
+  res.json(await payslip.listPayslips(requireUser(req).uid));
+}));
+
+router.post("/payslips", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const lineSchema = z.object({
+    label: z.string().min(1).max(120),
+    amount: z.string().min(1),
+  });
+  const body = z.object({
+    accountId: z.string().min(1).max(255),
+    payDate: z.string().min(1),
+    employer: z.string().max(160).optional(),
+    currency: z.string().max(10).optional(),
+    gross: z.string().min(1),
+    net: z.string().min(1),
+    earnings: z.array(lineSchema).min(1),
+    deductions: z.array(lineSchema),
+  }).parse(req.body);
+  res.status(201).json(await payslip.postPayslip(user.uid, body));
+}));
+
+router.get("/splits", asyncHandler(async (req, res) => {
+  res.json(await splits.listSplits(requireUser(req).uid));
+}));
+
+router.post("/splits", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    accountId: z.string().min(1).max(255),
+    merchant: z.string().min(1).max(160),
+    category: z.string().max(80).optional(),
+    counterparty: z.string().min(1).max(120),
+    transactionDate: z.string().min(1),
+    currency: z.string().max(10).optional(),
+    totalAmount: z.string().min(1),
+    payerShare: z.string().min(1),
+    receivableAmount: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await splits.createSplitExpense(user.uid, body));
+}));
+
+router.post("/splits/:id/settle", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    accountId: z.string().min(1).max(255),
+    amount: z.string().min(1),
+    transactionDate: z.string().min(1),
+    currency: z.string().max(10).optional(),
+  }).parse(req.body);
+  res.status(201).json(await splits.settleSplitReceivable(user.uid, assertId(req.params.id), body));
+}));
+
+router.get("/transfers", asyncHandler(async (req, res) => {
+  res.json(await transfers.listTransfers(requireUser(req).uid));
+}));
+
+router.post("/transfers", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    kind: z.enum(["TRANSFER", "ATM"]),
+    sourceAccountId: z.string().min(1).max(255),
+    destinationAccountId: z.string().max(255).optional(),
+    amount: z.string().min(1),
+    fee: z.string().optional(),
+    transactionDate: z.string().min(1),
+    currency: z.string().max(10).optional(),
+    memo: z.string().max(200).optional(),
+  }).parse(req.body);
+  res.status(201).json(await transfers.postTransfer(user.uid, body));
+}));
+
+router.get("/snapshots", asyncHandler(async (req, res) => {
+  res.json(await snapshots.listCurrentSnapshots(requireUser(req).uid));
+}));
+
+router.post("/snapshots/recompute", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    snapshotDate: z.string().min(1),
+    assetsTotal: z.string().min(1),
+    liabilitiesTotal: z.string().min(1),
+    currency: z.string().max(10).optional(),
+  }).parse(req.body);
+  res.status(201).json(await snapshots.writeSnapshot(user.uid, {
+    snapshotDate: new Date(body.snapshotDate),
+    assetsTotal: body.assetsTotal,
+    liabilitiesTotal: body.liabilitiesTotal,
+    currency: body.currency,
+  }));
+}));
+
+router.get("/cards", asyncHandler(async (req, res) => {
+  res.json(await cards.listCards(requireUser(req).uid));
+}));
+
+router.post("/cards", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    name: z.string().min(1).max(160),
+    issuer: z.string().min(1).max(120),
+    last4: z.string().regex(/^\d{4}$/),
+    creditLimit: z.string().min(1),
+    currentBalance: z.string().optional(),
+    currency: z.string().max(10).optional(),
+    billingDay: z.number().int().min(1).max(31).optional(),
+    dueDay: z.number().int().min(1).max(31).optional(),
+  }).parse(req.body);
+  res.status(201).json(await cards.createCard(user.uid, body));
+}));
+
+router.patch("/cards/:id", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    name: z.string().min(1).max(160).optional(),
+    creditLimit: z.string().optional(),
+    billingDay: z.number().int().min(1).max(31).optional(),
+    dueDay: z.number().int().min(1).max(31).optional(),
+  }).parse(req.body);
+  res.json(await cards.updateCard(user.uid, assertId(req.params.id), body));
+}));
+
+router.post("/cards/migrate", asyncHandler(async (req, res) => {
+  const count = await cards.migrateCreditBankAccountsToCards(requireUser(req).uid);
+  res.json({ ok: true, migrated: count });
+}));
+
+router.get("/cards/:id/cycles", asyncHandler(async (req, res) => {
+  res.json(await cards.listCardCycles(requireUser(req).uid, assertId(req.params.id)));
+}));
+
+router.post("/cards/:id/cycles", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    statementDate: z.string().min(1),
+    dueDate: z.string().min(1),
+    mad: z.string().min(1),
+    tad: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await cards.createCardCycle(user.uid, assertId(req.params.id), body));
+}));
+
+router.get("/cards/:id/settlements", asyncHandler(async (req, res) => {
+  res.json(await cards.listCardSettlements(requireUser(req).uid, assertId(req.params.id)));
+}));
+
+router.post("/cards/:id/settle", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    sourceAccountId: z.string().min(1).max(255),
+    amount: z.string().min(1),
+    transactionDate: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await cards.settleCard(user.uid, assertId(req.params.id), body));
+}));
+
+router.get("/cards/:id/refunds", asyncHandler(async (req, res) => {
+  res.json(await cards.listCardRefunds(requireUser(req).uid, assertId(req.params.id)));
+}));
+
+router.post("/cards/:id/refunds", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    originalEntryId: z.string().min(1).max(255),
+    scenario: z.enum(["MERCHANT_REVERSAL", "ISSUER_CHARGEBACK", "PARTIAL"]),
+    amount: z.string().min(1),
+    originalAmount: z.string().min(1),
+    transactionDate: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await cards.createCardRefund(user.uid, assertId(req.params.id), body));
+}));
+
+router.get("/cards/:id/emis", asyncHandler(async (req, res) => {
+  res.json(await cards.listCardEmis(requireUser(req).uid, assertId(req.params.id)));
+}));
+
+router.post("/cards/:id/emis", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    principal: z.string().min(1),
+    interestRate: z.string().min(1),
+    tenureMonths: z.number().int().min(1).max(120),
+    isNoCost: z.boolean().optional(),
+    subsidyAmount: z.string().optional(),
+    transactionDate: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await cards.createCardEmi(user.uid, assertId(req.params.id), body));
+}));
+
+router.post("/cards/:id/rewards", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    amount: z.string().min(1),
+    transactionDate: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await cards.redeemCardRewards(user.uid, assertId(req.params.id), body));
+}));
+
+router.post("/cards/:id/fees", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    amount: z.string().min(1),
+    transactionDate: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await cards.postCardAnnualFee(user.uid, assertId(req.params.id), body));
+}));
+
+router.get("/cards/:id/addons", asyncHandler(async (req, res) => {
+  res.json(await cards.listCardAddons(requireUser(req).uid, assertId(req.params.id)));
+}));
+
+router.post("/cards/:id/addons", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    holderName: z.string().min(1).max(160),
+    last4: z.string().regex(/^\d{4}$/),
+    subLimit: z.string().optional(),
+  }).parse(req.body);
+  res.status(201).json(await cards.createCardAddon(user.uid, assertId(req.params.id), body));
+}));
+
+router.patch("/cards/:id/cycles/:cycleId", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    mad: z.string().optional(),
+    tad: z.string().optional(),
+    dueDate: z.string().optional(),
+  }).parse(req.body);
+  res.json(await cards.editCardCycle(user.uid, assertId(req.params.id), assertId(req.params.cycleId), body));
+}));
+
+router.get("/subscriptions", asyncHandler(async (req, res) => {
+  res.json(await subscriptions.listSubscriptions(requireUser(req).uid));
+}));
+
+router.post("/subscriptions", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    name: z.string().min(1).max(160),
+    merchant: z.string().min(1).max(160),
+    amount: z.string().min(1),
+    currency: z.string().max(10).optional(),
+    cadence: z.string().max(24).optional(),
+    nextBillingDate: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await subscriptions.createSubscription(user.uid, body));
+}));
+
+router.patch("/subscriptions/:id", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    status: z.string().max(24).optional(),
+    amount: z.string().optional(),
+    nextBillingDate: z.string().optional(),
+  }).parse(req.body);
+  res.json(await subscriptions.updateSubscription(user.uid, assertId(req.params.id), body));
+}));
+
+router.post("/subscriptions/migrate", asyncHandler(async (req, res) => {
+  const migrated = await subscriptions.migrateRecurringToSubscriptions(requireUser(req).uid);
+  res.json({ ok: true, migrated });
+}));
+
+router.post("/subscriptions/:id/fx-charge", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    accountId: z.string().min(1).max(255),
+    fxAmount: z.string().min(1),
+    fxRate: z.string().min(1),
+    markupRate: z.string().optional(),
+    chargeDate: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await subscriptions.postFxSubscriptionCharge(user.uid, assertId(req.params.id), body));
+}));
+
+router.post("/subscriptions/:id/cancel", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    totalPaid: z.string().min(1),
+    remainingDays: z.number().int().min(0),
+    totalDays: z.number().int().min(1),
+  }).parse(req.body);
+  res.json(await subscriptions.cancelSubscriptionMidCycle(user.uid, assertId(req.params.id), body));
+}));
+
+router.post("/subscriptions/match-charges", asyncHandler(async (req, res) => {
+  res.json(await subscriptions.matchSubscriptionCharges(requireUser(req).uid));
+}));
+
+router.get("/subscriptions/:id/charges", asyncHandler(async (req, res) => {
+  res.json(await subscriptions.listSubscriptionCharges(requireUser(req).uid, assertId(req.params.id)));
+}));
+
+router.post("/upi/reverse", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    accountId: z.string().min(1).max(255),
+    originalEntryId: z.string().min(1).max(255),
+    amount: z.string().min(1),
+    transactionDate: z.string().min(1),
+    currency: z.string().max(10).optional(),
+  }).parse(req.body);
+  res.status(201).json(await subscriptions.postUpiAutoReversal(user.uid, body));
+}));
+
+router.post("/upi/refund", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    accountId: z.string().min(1).max(255),
+    originalEntryId: z.string().min(1).max(255),
+    amount: z.string().min(1),
+    transactionDate: z.string().min(1),
+    currency: z.string().max(10).optional(),
+  }).parse(req.body);
+  res.status(201).json(await subscriptions.postUpiMerchantRefund(user.uid, body));
+}));
+
+router.get("/trials", asyncHandler(async (req, res) => {
+  res.json(await subscriptions.listFreeTrials(requireUser(req).uid));
+}));
+
+router.post("/trials", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    serviceName: z.string().min(1).max(160),
+    trialEndsAt: z.string().min(1),
+    postTrialAmt: z.string().min(1),
+    currency: z.string().max(10).optional(),
+  }).parse(req.body);
+  res.status(201).json(await subscriptions.createFreeTrial(user.uid, body));
+}));
+
+router.get("/mandates", asyncHandler(async (req, res) => {
+  res.json(await subscriptions.listEMandates(requireUser(req).uid));
+}));
+
+router.post("/mandates", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    merchant: z.string().min(1).max(160),
+    category: z.enum(["GENERAL", "INSURANCE", "MUTUAL_FUND", "CARD"]),
+    maxAmount: z.string().min(1),
+    currency: z.string().max(10).optional(),
+  }).parse(req.body);
+  res.status(201).json(await subscriptions.createEMandate(user.uid, body));
 }));
 
 export const financeRouter = router;

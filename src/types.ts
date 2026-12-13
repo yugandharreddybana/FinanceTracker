@@ -236,3 +236,69 @@ export interface ForecastResult {
   months: { month: string; projected: string; currency: string }[];
   summary: string;
 }
+
+export type HitlStatus = 'PENDING' | 'APPROVED' | 'EDITED_APPROVED' | 'REJECTED' | 'EXPIRED';
+export type HitlCheckpoint = 'DOCUMENT_INGESTION' | 'CHAT_WRITE' | 'EXPENSE_RULE' | 'TRADE_EXECUTION' | 'AI_CALIBRATION' | 'RULES_FRESHNESS' | 'PLAN_MUTATION' | 'BUILD_EXECUTION';
+
+export interface HitlActionLine {
+  lineNo: number;
+  side: 'DEBIT' | 'CREDIT';
+  accountCode: string;
+  amount: string;
+  currency: string;
+}
+
+export interface HitlAction {
+  id: string;
+  userId: string;
+  checkpoint: HitlCheckpoint;
+  riskTier: number;
+  status: HitlStatus;
+  title: string;
+  proposalJson: Record<string, unknown>;
+  editedJson?: Record<string, unknown>;
+  diffJson: Record<string, unknown>;
+  citedCalcIds: string[];
+  citedRecordIds: string[];
+  createdAt: string;
+  decidedAt?: string;
+  decidedBy?: string;
+}
+
+export interface HitlActionSummary {
+  id: string;
+  userId: string;
+  checkpoint: HitlCheckpoint;
+  riskTier: number;
+  status: HitlStatus;
+  title: string;
+  createdAt: string;
+  decidedAt?: string;
+}
+
+export interface HitlActionDetail extends HitlAction {
+  audit: Array<{
+    id: string;
+    event: string;
+    actorId: string;
+    payload: Record<string, unknown>;
+    createdAt: string;
+  }>;
+}
+
+export type HitlCreatePayload = {
+  checkpoint: HitlCheckpoint;
+  riskTier: number;
+  title: string;
+  proposalJson: Record<string, unknown>;
+  citedCalcIds?: string[];
+  citedRecordIds?: string[];
+};
+
+export type HitlEditPayload = {
+  proposalJson: Record<string, unknown>;
+};
+
+export type HitlRejectPayload = {
+  reason?: string;
+};

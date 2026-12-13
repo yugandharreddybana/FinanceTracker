@@ -31,8 +31,9 @@ test("Smart Add normalizes proposed amounts to scale-4 strings", () => {
     { accounts: [], budgets: [], goals: [] },
   );
   assert.equal(result.length, 1);
-  assert.equal(result[0].amount, "450.5000");
-  assert.equal(result[0].currency, "INR");
+  const item = result[0] as unknown as { amount?: string; data?: { amount?: string; currency?: string }; currency?: string };
+  assert.equal(item.data?.amount ?? item.amount, "450.5000");
+  assert.equal(item.data?.currency ?? item.currency, "INR");
 });
 
 test("SSE provider chunk fixture parses delta content", () => {
@@ -139,5 +140,6 @@ test("Development RELIANCE quote fixture and production 503 check", async () => 
     process.env.NODE_ENV = prevEnv;
     if (prevKey !== undefined) process.env.ALPHA_VANTAGE_API_KEY = prevKey;
     server.close();
+    server.closeAllConnections?.();
   }
 });

@@ -107,7 +107,7 @@ function buildTransactionFingerprint(transaction: Partial<Transaction>): string 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 
-async function apiFetch<T>(url: string, options: RequestInit = {}, retried = false): Promise<T> {
+export async function apiFetch<T>(url: string, options: RequestInit = {}, retried = false): Promise<T> {
   const controller = new AbortController();
   const tid =
     typeof window !== 'undefined' && !options.signal

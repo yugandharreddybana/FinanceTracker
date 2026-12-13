@@ -30,6 +30,7 @@ const TaxEnginePage = lazy(() => import('./components/TaxEnginePage').then(m => 
 const ReportBuilderPage = lazy(() => import('./components/ReportBuilderPage').then(m => ({ default: m.ReportBuilderPage })));
 const AuditLogPage = lazy(() => import('./components/AuditLogPage').then(m => ({ default: m.AuditLogPage })));
 const FamilyPage = lazy(() => import('./components/FamilyPage').then(m => ({ default: m.FamilyPage })));
+const ApprovalsPage = lazy(() => import('./components/ApprovalsPage').then(m => ({ default: m.ApprovalsPage })));
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { DemoModeBanner } from './components/DemoModeBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -344,6 +345,7 @@ function MainApp() {
       case 'audit': return <AuditLogPage key="audit" />;
       case 'family': return <FamilyPage key="family" />;
       case 'settings': return <SettingsPage key="settings" />;
+      case 'approvals': return <ApprovalsPage key="approvals" />;
       default:
         // U12: Known empty/undefined tabs default to dashboard; truly unknown tabs show 404
         if (!activeTab || activeTab === 'dashboard') return <Dashboard key="dashboard" />;

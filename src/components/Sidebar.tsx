@@ -41,6 +41,7 @@ const nav: NavItem[] = [
   { path: '/app/family', icon: Users, label: 'Family', color: 'text-cyan-300', section: 'Workspace' },
   { path: '/app/audit', icon: ShieldCheck, label: 'Audit Log', color: 'text-slate-400', section: 'Workspace' },
   { path: '/app/settings', icon: Settings, label: 'Settings', color: 'text-slate-400', section: 'Workspace' },
+  { path: '/app/approvals', icon: ShieldCheck, label: 'Approvals', color: 'text-purple-400', section: 'Workspace' },
 ];
 
 interface Props {

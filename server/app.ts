@@ -81,6 +81,9 @@ export function createApp(): express.Express {
   app.use("/api/investment", investmentRouter);
   app.use("/api/billing", billingRouter);
   app.use("/api/subscription", subscriptionRouter);
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Not Found" });
+  });
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (error instanceof HttpError) {
