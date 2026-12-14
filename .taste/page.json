@@ -1,0 +1,1389 @@
+{
+  "version": 1,
+  "page": {
+    "title": "Overview",
+    "route": "/",
+    "description": "YugiFinance personal workspace. Open the authenticated overview at /app/dashboard through the existing signed-in root redirect. Signed-out visitors retain the existing public homepage."
+  },
+  "architecture": {
+    "contract": "This screen answers how much of December's spending plan is available and what could change it. The finding is ₹13,000 available through 31 December. The net-worth account tree explains the wider financial position, and the current-period cash-flow line carries the brand face.",
+    "mode": "operate_monitor",
+    "novelty": "medium",
+    "grid": "At 1440px, 55px rail + 36px left gutter + 1313px canvas + 36px right gutter = 1440px. Overview uses three tracks: 306 + 24 + 479.5 + 24 + 479.5 = 1313px. The plan and cash-flow cards each span the two right tracks at 983px. Use 24px gaps in both directions on the overview as dealt. Other workspace views use a centered 1152px maximum with 12px gaps: 570 + 12 + 570 = 1152px. A single ledger column may use 756px alongside a 384px detail panel. Settings uses 440 + 12 + 700 = 1152px.",
+    "signatureRule": "Use the brand's Achromatic ledger tokens. The transaction action is near-black. Put the data hue on the current cash-flow series, keep comparison marks grey, preserve visible scales and reserve semantic color for small signals. Use the account tree with aligned signed balances as the signature element.",
+    "rhythm": "Start overview cards 36px from the top. Use 24px card padding, 30px account-tree pitch, 61px recent-spending and bill-preview rows, 44px standard ledger rows and 36px controls. Follow the brand's 14px body, 12px metadata, 16px section titles and 30px lead money scale."
+  },
+  "navigation": [
+    {
+      "label": "Overview",
+      "target": "/app/dashboard"
+    },
+    {
+      "label": "Transactions",
+      "target": "/app/transactions"
+    },
+    {
+      "label": "Accounts",
+      "target": "/app/accounts"
+    },
+    {
+      "label": "Budgets",
+      "target": "/app/budgets"
+    },
+    {
+      "label": "Goals",
+      "target": "/app/savings"
+    },
+    {
+      "label": "Recurring",
+      "target": "/app/recurring"
+    },
+    {
+      "label": "Loans",
+      "target": "/app/loans"
+    },
+    {
+      "label": "Net worth",
+      "target": "/app/networth"
+    },
+    {
+      "label": "Investments",
+      "target": "/app/investments"
+    },
+    {
+      "label": "Income",
+      "target": "/app/income"
+    },
+    {
+      "label": "Categories",
+      "target": "/app/categories"
+    },
+    {
+      "label": "Monthly review",
+      "target": "/app/review"
+    },
+    {
+      "label": "Forecasting",
+      "target": "/app/forecasting"
+    },
+    {
+      "label": "Tax",
+      "target": "/app/tax"
+    },
+    {
+      "label": "Reports",
+      "target": "/app/reports"
+    },
+    {
+      "label": "Health score",
+      "target": "/app/health"
+    },
+    {
+      "label": "Carbon footprint",
+      "target": "/app/carbon"
+    },
+    {
+      "label": "AI insights",
+      "target": "/app/insights"
+    },
+    {
+      "label": "Audit log",
+      "target": "/app/audit"
+    },
+    {
+      "label": "Family",
+      "target": "/app/family"
+    },
+    {
+      "label": "Approvals",
+      "target": "/app/approvals"
+    },
+    {
+      "label": "Settings",
+      "target": "/app/settings"
+    }
+  ],
+  "navigationDesign": {
+    "layoutCase": "app-shell",
+    "layout": "Use the 55px icon rail with a wallet outline. Pin Overview, Transactions, Accounts and Budgets, with More for grouped routes and Settings below the main group. Put YugiFinance and Personal workspace in a compact identity row aligned to the overview cards. Put notifications and demo status in the identity controls when relevant.",
+    "behavior": [
+      "Use real route links with aria-current, accessible names and desktop tooltips. More opens a labeled menu or sheet with available destinations grouped by their existing roles.",
+      "Keep authorization and feature visibility tied to the existing app. Preserve direct links and browser history, including existing module routes outside the core rail.",
+      "Show one quiet Sample data notice per seeded view. Use account or demo status from the current session."
+    ],
+    "transformation": {
+      "compact": "Use a bottom bar with Overview, Transactions, Accounts, Budgets and More. Keep identity and notifications in a compact top row.",
+      "medium": "Fold the rail into a 48px identity and navigation bar with labeled menu access.",
+      "expanded": "Use the fixed rail, compact identity row and adjacent fluid canvas."
+    }
+  },
+  "sections": [
+    {
+      "id": "workspace-shell",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-shell"
+      ],
+      "purpose": "Identify the workspace and provide access to routes and notifications.",
+      "userQuestion": "Where am I, and where can I go?",
+      "stage": "orient",
+      "dependencies": [],
+      "evidence": [
+        "src/App.tsx",
+        "src/components/Sidebar.tsx",
+        "src/components/TopBar.tsx"
+      ],
+      "copy": {
+        "heading": "YugiFinance",
+        "body": [
+          "Personal workspace"
+        ],
+        "callsToAction": [
+          {
+            "label": "More",
+            "target": "action:open-navigation"
+          },
+          {
+            "label": "Notifications",
+            "target": "action:open-notifications"
+          }
+        ]
+      },
+      "layout": "55px rail and compact in-canvas identity row. Notification tray shows up to four items; empty tray says No new notifications.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "press",
+        "behavior": "Settle the active route marker and open utility sheets on demand.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Update selection and sheet position immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Bottom navigation and utility sheet.",
+        "medium": "Top navigation and menu.",
+        "expanded": "Pinned rail and anchored utility popovers."
+      }
+    },
+    {
+      "id": "overview-plan",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "finance-home-pinned-rail"
+      ],
+      "purpose": "Lead with the spending decision and the entry action.",
+      "userQuestion": "How much can I still spend this month?",
+      "stage": "act",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "December ledger and budget categories"
+      ],
+      "copy": {
+        "heading": "December plan",
+        "body": [
+          "Sample data",
+          "₹13,000 available through 31 December.",
+          "₹32,000 spent of ₹45,000 planned",
+          "₹764.71 per day after 14 December"
+        ],
+        "callsToAction": [
+          {
+            "label": "Add transaction",
+            "target": "action:add-transaction"
+          },
+          {
+            "label": "View budgets",
+            "target": "/app/budgets"
+          }
+        ]
+      },
+      "layout": "983px across right tracks at top. Set the single Overview h1 within the identity area without a separate page header. Use a thin neutral ring with spent and available legend, the lead figure beside it, and two budget-health lines. Add transaction sits beside the finding. Target 224px high. Empty plan offers Create budget and omits undefined ratios.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Update the ring and its spending labels after a committed change.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Set the final ring and labels immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Second card after Net worth. Keep the finding and entry button together above the ring caption.",
+        "medium": "Full-width plan with ring and figures side by side when they fit.",
+        "expanded": "Span both right tracks with the action beside the finding."
+      }
+    },
+    {
+      "id": "overview-net-worth",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "finance-home-pinned-rail"
+      ],
+      "purpose": "Make net worth traceable to accounts.",
+      "userQuestion": "What do I own, and what do I owe?",
+      "stage": "prove",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Signed account balance snapshot"
+      ],
+      "copy": {
+        "heading": "Net worth",
+        "body": [
+          "Sample data",
+          "₹2,15,000 as of 14 December",
+          "Assets ₹2,75,000 · Liabilities −₹60,000",
+          "Everyday account ₹62,000 · Reserve ₹88,000 · Investments ₹1,25,000 · Credit card −₹18,000 · Personal loan −₹42,000"
+        ],
+        "callsToAction": [
+          {
+            "label": "View accounts",
+            "target": "/app/accounts"
+          },
+          {
+            "label": "Net worth history",
+            "target": "/app/networth"
+          }
+        ]
+      },
+      "layout": "306px left track pinned within viewport minus 72px. Divider-free assets and liabilities groups, five visible leaves, right-aligned values and 8px leaf indent. Empty groups show an Add account link. Keep a small dash for unavailable balances.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "press",
+        "behavior": "Settle group disclosure without moving the group total offscreen.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Toggle group details immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "First card. Show totals with collapsible group leaves.",
+        "medium": "Full-width shallow summary with groups side by side when both fit.",
+        "expanded": "Pinned left column, leaves visible by default."
+      }
+    },
+    {
+      "id": "overview-cash-flow",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "finance-home-pinned-rail"
+      ],
+      "purpose": "Explain the period result and spending mix.",
+      "userQuestion": "How has money moved this month?",
+      "stage": "explain",
+      "dependencies": [
+        "overview-plan"
+      ],
+      "evidence": [
+        "Posted ledger dates and categories"
+      ],
+      "copy": {
+        "heading": "Cash flow",
+        "body": [
+          "Sample data",
+          "1–14 December · Income +₹78,000 · Spending ₹32,000 · Net +₹46,000",
+          "Savings rate 59.0%",
+          "Housing ₹12,000 · Essentials ₹10,000 · Travel ₹6,000 · Dining ₹4,000"
+        ],
+        "callsToAction": [
+          {
+            "label": "View categories",
+            "target": "/app/categories"
+          }
+        ]
+      },
+      "layout": "983px right span, about 252px tall. Running net-flow line on a labeled rupee axis with zero visible, spending categories in a compact neutral list beside it. Chart values are available by keyboard, touch and as a data list. Empty range retains axes and zero line.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Update marks, aligned dates and annotations together when the period changes.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Swap to the final series and labels immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack plot and category list, with a single control row and three or four date ticks.",
+        "medium": "Keep the ranking beside the chart only when both regions are at least 340px wide.",
+        "expanded": "Keep the compact category list beside the chart, with the period control in the header."
+      }
+    },
+    {
+      "id": "overview-bills",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "finance-home-pinned-rail"
+      ],
+      "purpose": "Surface near-term obligations before the longer ledger.",
+      "userQuestion": "What is due next?",
+      "stage": "de_risk",
+      "dependencies": [
+        "overview-plan"
+      ],
+      "evidence": [
+        "Scheduled bills"
+      ],
+      "copy": {
+        "heading": "Upcoming bills",
+        "body": [
+          "Sample data",
+          "Home internet · 20 Dec · ₹999",
+          "Electricity · 23 Dec · ₹1,451",
+          "Mobile plan · 28 Dec · ₹549"
+        ],
+        "callsToAction": [
+          {
+            "label": "View recurring",
+            "target": "/app/recurring"
+          }
+        ]
+      },
+      "layout": "479.5px right-grid half; cap at four 61px rows. Amount and date align right. Empty copy says No bills due this month.",
+      "motion": {
+        "purpose": "feedback",
+        "trigger": "hover",
+        "behavior": "Highlight an interactive bill row using a neutral fill.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Apply the fill immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Show the due-soon summary above recent spending, with the bill rows expandable.",
+        "medium": "Pair with recent spending at 340px each or stack above it.",
+        "expanded": "Pair with recent spending at equal widths and aligned row starts."
+      }
+    },
+    {
+      "id": "overview-recent",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "finance-home-pinned-rail"
+      ],
+      "purpose": "Show the latest posted expenses and link to their ledger entries.",
+      "userQuestion": "What did I spend on most recently?",
+      "stage": "continue",
+      "dependencies": [
+        "overview-cash-flow"
+      ],
+      "evidence": [
+        "Latest expense rows sorted by posting date"
+      ],
+      "copy": {
+        "heading": "Recent spending",
+        "body": [
+          "Sample data",
+          "Corner Café · Dining · ₹1,500 · 14 Dec",
+          "Fresh Basket · Essentials · ₹3,000 · 12 Dec",
+          "Metro pass · Travel · ₹2,000 · 10 Dec"
+        ],
+        "callsToAction": [
+          {
+            "label": "View transactions",
+            "target": "/app/transactions"
+          }
+        ]
+      },
+      "layout": "479.5px right-grid half; cap at four 61px rows. Payee over category; amount over date. Empty copy says No spending in this period.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Keep row identity and settle an updated recent-spending order after a save.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Update the list immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Use two-line rows with trailing amounts and dates.",
+        "medium": "Pair with Upcoming bills when space permits.",
+        "expanded": "Match the bill-preview row cap and pitch."
+      }
+    },
+    {
+      "id": "transactions-ledger",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Search, review and maintain the ledger.",
+      "userQuestion": "Which entries account for this activity?",
+      "stage": "act",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "src/components/TransactionsPage.tsx",
+        "src/components/SmartAddModal.tsx"
+      ],
+      "copy": {
+        "heading": "Transactions",
+        "body": [
+          "Sample data",
+          "December · 9 transactions",
+          "Corner Café · 14 Dec · Dining · Everyday account · −₹1,500"
+        ],
+        "callsToAction": [
+          {
+            "label": "Add transaction",
+            "target": "action:add-transaction"
+          },
+          {
+            "label": "Smart Add",
+            "target": "action:smart-add"
+          },
+          {
+            "label": "Clear filters",
+            "target": "action:clear-transaction-filters"
+          }
+        ]
+      },
+      "layout": "756px ruled ledger, up to 12 rows per page; 384px selected detail with payee, type, amount, date, account and category. Order filters date, account, category, type, then search. Composer supports manual and existing Smart Add, review, balance preview, save and validation. Empty result offers Clear filters.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Preserve row keys when sorting or filtering and settle the drawer when selection changes.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Apply row and detail changes immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Two-line rows, Filters sheet and full-screen detail with scroll restoration.",
+        "medium": "Four or five columns with sublines and an overlay detail.",
+        "expanded": "Ledger and selected detail within the centered canvas."
+      }
+    },
+    {
+      "id": "accounts-balances",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Review balances and supported account operations.",
+      "userQuestion": "Which balances need attention?",
+      "stage": "act",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "BankAccountsPage route and existing account workflows"
+      ],
+      "copy": {
+        "heading": "Accounts",
+        "body": [
+          "Sample data",
+          "Everyday account ₹62,000 · Reserve ₹88,000 · Credit card −₹18,000"
+        ],
+        "callsToAction": [
+          {
+            "label": "Add account",
+            "target": "action:add-account"
+          },
+          {
+            "label": "Transfer",
+            "target": "action:transfer"
+          }
+        ]
+      },
+      "layout": "756px balance table up to eight rows with 384px detail. Place existing import and reconciliation controls in eligible account detail. Show before and after values where existing operations support a preview. Empty accounts offer Add account.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "press",
+        "behavior": "Settle the selected account and its detail panel together.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Switch detail immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Two-line account rows and full-screen detail.",
+        "medium": "Account table with overlay detail.",
+        "expanded": "Table and detail side by side."
+      }
+    },
+    {
+      "id": "budgets-plan",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Compare spending to limits and edit the plan.",
+      "userQuestion": "Which category limits still have room?",
+      "stage": "act",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "December budgets and matching posted expenses"
+      ],
+      "copy": {
+        "heading": "Budgets",
+        "body": [
+          "Sample data",
+          "Housing ₹12,000 of ₹15,000 · Essentials ₹10,000 of ₹13,000 · Travel ₹6,000 of ₹9,000 · Dining ₹4,000 of ₹8,000"
+        ],
+        "callsToAction": [
+          {
+            "label": "Create budget",
+            "target": "action:create-budget"
+          }
+        ]
+      },
+      "layout": "756px plan tracks up to eight rows, beside a 384px period summary or selected budget detail. Label spent and limit, show genuine overruns beyond track end. Composer previews remaining at the revised limit. Empty month offers Create budget.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Settle the true progress ratio after a saved change.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Set the ratio immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack tracks and open editor as a sheet.",
+        "medium": "Stack detail below the track list when panels narrow.",
+        "expanded": "Tracks and summary or detail side by side."
+      }
+    },
+    {
+      "id": "goals-progress",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Review savings progress and contributions.",
+      "userQuestion": "How far am I from each savings target?",
+      "stage": "act",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Savings route and goal records"
+      ],
+      "copy": {
+        "heading": "Goals",
+        "body": [
+          "Sample data",
+          "Emergency reserve · ₹60,000 of ₹90,000",
+          "Laptop replacement · ₹28,000 of ₹60,000"
+        ],
+        "callsToAction": [
+          {
+            "label": "Create goal",
+            "target": "action:create-goal"
+          }
+        ]
+      },
+      "layout": "756px list of up to six labeled progress tracks, 384px goal detail. Validate target and show the remaining amount from the draft. Empty copy says No savings goals yet.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Reflect saved target and contribution changes in the matching track.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Commit ratio and labels immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack goal rows with sheet detail.",
+        "medium": "One list with inline or overlay detail.",
+        "expanded": "Progress list and selected goal detail."
+      }
+    },
+    {
+      "id": "recurring-schedule",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Review upcoming recurring commitments.",
+      "userQuestion": "What renews next, and how much is due?",
+      "stage": "act",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Recurring route and bill records"
+      ],
+      "copy": {
+        "heading": "Recurring",
+        "body": [
+          "Sample data",
+          "December bills due · ₹2,999",
+          "Home internet · 20 Dec · ₹999 · Monthly"
+        ],
+        "callsToAction": [
+          {
+            "label": "Add recurring payment",
+            "target": "action:add-recurring"
+          }
+        ]
+      },
+      "layout": "756px date-ordered schedule up to eight rows; 384px bill detail with amount, cadence and next due date. Empty schedule offers Add recurring payment.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "press",
+        "behavior": "Reveal the chosen bill or editor in place.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Show selected content immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Two-line bill rows and sheet detail.",
+        "medium": "Keep four columns and collapse detail to a sheet.",
+        "expanded": "Schedule beside bill detail."
+      }
+    },
+    {
+      "id": "loans-overview",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Review remaining loan principal and the next payment.",
+      "userQuestion": "What remains on my loans?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Loans route and liability link"
+      ],
+      "copy": {
+        "heading": "Loans",
+        "body": [
+          "Sample data",
+          "Personal loan · ₹42,000 remaining principal"
+        ],
+        "callsToAction": [
+          {
+            "label": "View schedule",
+            "target": "action:view-loan-schedule"
+          }
+        ]
+      },
+      "layout": "570px liability card beside 570px payment schedule, up to six rows. Separate principal, interest and due date where available. Empty copy says No loans recorded.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "press",
+        "behavior": "Update the schedule when the selected loan changes.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Switch directly."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack loan and schedule.",
+        "medium": "Stack if either panel falls below 340px.",
+        "expanded": "Equal loan and schedule panels."
+      }
+    },
+    {
+      "id": "net-worth-history",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Explain the change in net worth across snapshots.",
+      "userQuestion": "How has my net worth changed?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Net worth route and balance snapshots"
+      ],
+      "copy": {
+        "heading": "Net worth",
+        "body": [
+          "Sample data",
+          "₹2,15,000 on 14 Dec · +₹8,000 since 30 Nov"
+        ],
+        "callsToAction": [
+          {
+            "label": "View accounts",
+            "target": "/app/accounts"
+          }
+        ]
+      },
+      "layout": "756px line with labeled rupee scale and period control. 384px assets and liabilities tree repeats the canonical signed balances. Empty history keeps axes and points to Accounts.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Update snapshot line and comparison baseline together.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Render final values immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Lead with value and plot, then expandable account groups.",
+        "medium": "Stack plot and account groups if narrow.",
+        "expanded": "History and account groups side by side."
+      }
+    },
+    {
+      "id": "investment-allocation",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Explain what makes up the investment balance.",
+      "userQuestion": "How is my portfolio allocated?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Investments route and holding valuations"
+      ],
+      "copy": {
+        "heading": "Investments",
+        "body": [
+          "Sample data",
+          "₹1,25,000 portfolio value · Equity index fund ₹80,000 · Short-duration debt fund ₹45,000"
+        ],
+        "callsToAction": [
+          {
+            "label": "View holdings",
+            "target": "action:show-holdings"
+          }
+        ]
+      },
+      "layout": "570px allocation chart with labeled shares beside a 570px holdings table capped at eight rows. Use a thin ring or stacked bar with accessible values. This plan uses a lightweight data graphic as the working allocation view.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "press",
+        "behavior": "Link focused allocation segments to their holding rows.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Set category selection immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Allocation above two-line holding rows.",
+        "medium": "Stack under 340px per panel.",
+        "expanded": "Allocation and holdings in equal panels."
+      }
+    },
+    {
+      "id": "income-analysis",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Break out income by period and source.",
+      "userQuestion": "Where did my income come from?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Income route and income ledger rows"
+      ],
+      "copy": {
+        "heading": "Income",
+        "body": [
+          "Sample data",
+          "December to date · ₹78,000 salary"
+        ],
+        "callsToAction": [
+          {
+            "label": "View income transactions",
+            "target": "/app/transactions?type=income"
+          }
+        ]
+      },
+      "layout": "756px period columns with a zero baseline and rupee scale; 384px source list capped at six. Empty range shows zero line and No income in this period.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Update the period columns and matching source list together.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Show final columns immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Full-width chart then sources.",
+        "medium": "Stack or pair if both fit.",
+        "expanded": "Chart beside sources."
+      }
+    },
+    {
+      "id": "category-breakdown",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Trace spending to category and underlying entries.",
+      "userQuestion": "Which categories account for my spending?",
+      "stage": "explain",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Categories route and expense grouping"
+      ],
+      "copy": {
+        "heading": "Categories",
+        "body": [
+          "Sample data",
+          "Housing ₹12,000 · Essentials ₹10,000 · Travel ₹6,000 · Dining ₹4,000"
+        ],
+        "callsToAction": [
+          {
+            "label": "View category transactions",
+            "target": "action:open-filtered-transactions"
+          }
+        ]
+      },
+      "layout": "756px sorted bar list capped at eight rows, beside 384px selected category detail with recent matching entries. Empty range preserves the category labels where configured.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Settle ranking changes with persistent category keys.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Reorder immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Amount and category share a line with expandable detail.",
+        "medium": "Stack or open detail in a sheet.",
+        "expanded": "Ranked list and selected evidence."
+      }
+    },
+    {
+      "id": "monthly-review",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Summarize the selected month's inflows, outflows and savings rate.",
+      "userQuestion": "How did this month add up?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Posted income and expense totals"
+      ],
+      "copy": {
+        "heading": "Monthly review",
+        "body": [
+          "Sample data",
+          "December to date · +₹78,000 income · ₹32,000 spending · 59.0% savings rate"
+        ],
+        "callsToAction": [
+          {
+            "label": "View transactions",
+            "target": "/app/transactions"
+          }
+        ]
+      },
+      "layout": "570px cash-flow summary with signed flow columns and 570px category evidence list capped at six. Show partial periods as month to date. No percentages when the denominator is unavailable.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Switch period totals and chart marks in sync.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Set final period values immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack flow summary and breakdown.",
+        "medium": "Pair only where both fit.",
+        "expanded": "Use equal-width panels."
+      }
+    },
+    {
+      "id": "forecasting-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Show projected cash after scheduled commitments.",
+      "userQuestion": "What would my cash balance be after upcoming bills?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Forecasting route and future schedule"
+      ],
+      "copy": {
+        "heading": "Forecasting",
+        "body": [
+          "Sample data",
+          "Everyday account · ₹62,000 on 14 Dec · ₹59,001 projected on 31 Dec after scheduled bills"
+        ],
+        "callsToAction": [
+          {
+            "label": "View scheduled bills",
+            "target": "/app/recurring"
+          }
+        ]
+      },
+      "layout": "756px observed and projected line with dashed future segment, labeled projected endpoint and rupee axis. 384px assumption list capped at six entries. If inputs are absent, show a dash for projection and the available observed balance.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Update the chosen horizon and its scheduled items together.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Update line and assumptions immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "One horizon-control row above chart, assumptions below.",
+        "medium": "Stack if assumptions would narrow the plot.",
+        "expanded": "Plot beside assumptions."
+      }
+    },
+    {
+      "id": "tax-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Review available inputs and the supported tax estimate.",
+      "userQuestion": "Which inputs are available for my estimate?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Tax Engine route"
+      ],
+      "copy": {
+        "heading": "Tax",
+        "body": [
+          "Tax inputs · Income, deductions and payments",
+          "No estimate for the selected year."
+        ],
+        "callsToAction": [
+          {
+            "label": "Review tax inputs",
+            "target": "action:review-tax-inputs"
+          }
+        ]
+      },
+      "layout": "570px input summary beside 570px estimate and breakdown, up to six lines. Preserve existing calculation and year selection. Missing estimate uses a small dash.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Update estimate and input completeness together.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Set final results immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack inputs then estimate.",
+        "medium": "Pair where both panels fit.",
+        "expanded": "Use equal input and result tracks."
+      }
+    },
+    {
+      "id": "reports-builder",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Configure a period and preview matching report data.",
+      "userQuestion": "What will this report contain?",
+      "stage": "act",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Report Builder route and report filter state"
+      ],
+      "copy": {
+        "heading": "Reports",
+        "body": [
+          "Sample data",
+          "December activity · 9 transactions · +₹46,000 net cash flow"
+        ],
+        "callsToAction": [
+          {
+            "label": "Run report",
+            "target": "action:run-report"
+          }
+        ]
+      },
+      "layout": "384px report filters and 756px preview with up to 10 rows per page. Offer only export formats supported by the existing route. Unrun or empty reports retain the preview header and a short next action.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Replace the preview rows and totals when a report completes.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Replace results immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Read preview first after running; reopen configuration in a sheet.",
+        "medium": "Stack filters above preview when narrow.",
+        "expanded": "Configuration beside preview."
+      }
+    },
+    {
+      "id": "health-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Explain the score and its contributing factors.",
+      "userQuestion": "What is driving my financial health score?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Health Score route and existing score model"
+      ],
+      "copy": {
+        "heading": "Health score",
+        "body": [
+          "Savings rate, cash reserves and debt",
+          "Score unavailable until the required account history is present."
+        ],
+        "callsToAction": [
+          {
+            "label": "Review accounts",
+            "target": "/app/accounts"
+          }
+        ]
+      },
+      "layout": "570px score and status beside 570px factor list capped at six. Show computed score only when existing inputs are complete.",
+      "motion": {
+        "purpose": "none",
+        "trigger": "none",
+        "behavior": "Keep reading regions stable.",
+        "durationMs": 0,
+        "easing": "linear",
+        "reducedMotion": "Static."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack score and factors.",
+        "medium": "Pair when space allows.",
+        "expanded": "Display two equal panels."
+      }
+    },
+    {
+      "id": "carbon-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Explain available spending-based emissions estimates.",
+      "userQuestion": "Which categories contribute to the estimate?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Carbon Footprint route"
+      ],
+      "copy": {
+        "heading": "Carbon footprint",
+        "body": [
+          "Spending-based estimates in kg CO₂e",
+          "No estimate for this period."
+        ],
+        "callsToAction": [
+          {
+            "label": "View spending categories",
+            "target": "/app/categories"
+          }
+        ]
+      },
+      "layout": "756px category bar list up to eight rows and 384px coverage detail. Mark estimates, missing factors and genuine zero separately.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Recompute the bars and coverage when the period changes.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Apply values immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack coverage with the category list.",
+        "medium": "Stack when coverage would crowd the chart.",
+        "expanded": "List and coverage side by side."
+      }
+    },
+    {
+      "id": "insights-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Review authorized insights and their basis.",
+      "userQuestion": "Which insight can I verify in my finance data?",
+      "stage": "evaluate",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "AI Insights route"
+      ],
+      "copy": {
+        "heading": "AI insights",
+        "body": [
+          "No saved insights for this period."
+        ],
+        "callsToAction": [
+          {
+            "label": "View monthly review",
+            "target": "/app/review"
+          }
+        ]
+      },
+      "layout": "756px insight list capped at six with 384px selected evidence. Existing generation is available according to session and service state. Empty seeded view uses the quiet message and review link.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "press",
+        "behavior": "Settle the selected insight's evidence panel.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Show evidence immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Open evidence as a full-screen detail.",
+        "medium": "Use a sheet for evidence.",
+        "expanded": "List and evidence side by side."
+      }
+    },
+    {
+      "id": "audit-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Inspect changes within the current authorization scope.",
+      "userQuestion": "Who changed what, and when?",
+      "stage": "prove",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Audit Log route"
+      ],
+      "copy": {
+        "heading": "Audit log",
+        "body": [
+          "Sample data",
+          "14 Dec · Personal workspace owner · Transaction added · Corner Café"
+        ],
+        "callsToAction": [
+          {
+            "label": "Clear filters",
+            "target": "action:clear-audit-filters"
+          }
+        ]
+      },
+      "layout": "756px chronological table up to 12 rows, 384px selected event detail. Filter by date and event type where supported. Empty copy says No changes in this period.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Update filtered events without changing stable event identity.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Apply filter immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Two-line rows and full-screen detail.",
+        "medium": "Four columns and detail sheet.",
+        "expanded": "Event table and detail."
+      }
+    },
+    {
+      "id": "family-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Make shared scope and access visible.",
+      "userQuestion": "Which family workspace and access do I have?",
+      "stage": "orient",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Family route and current membership rules"
+      ],
+      "copy": {
+        "heading": "Family",
+        "body": [
+          "Personal workspace · Owner",
+          "No family workspace selected."
+        ],
+        "callsToAction": []
+      },
+      "layout": "570px workspace summary and 570px membership list capped at eight. Use current membership actions and permissions; a personal session renders the empty membership state.",
+      "motion": {
+        "purpose": "none",
+        "trigger": "none",
+        "behavior": "Keep the scope summary stable.",
+        "durationMs": 0,
+        "easing": "linear",
+        "reducedMotion": "Static."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack scope and members.",
+        "medium": "Pair at sufficient width.",
+        "expanded": "Use two equal panels."
+      }
+    },
+    {
+      "id": "approvals-view",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "app-screen"
+      ],
+      "purpose": "Help authorized users resolve pending decisions.",
+      "userQuestion": "What is waiting for my decision?",
+      "stage": "act",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Approvals route and permission checks"
+      ],
+      "copy": {
+        "heading": "Approvals",
+        "body": [
+          "No approvals waiting for your decision."
+        ],
+        "callsToAction": []
+      },
+      "layout": "756px queue up to eight rows and 384px selected request detail. Show existing decision actions only on eligible requests. Empty queue retains its frame.",
+      "motion": {
+        "purpose": "state_change",
+        "trigger": "state_change",
+        "behavior": "Settle the queue when a decision changes the active result set.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Update the queue immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Show one region at a time with retained queue scroll.",
+        "medium": "Queue and detail sheet.",
+        "expanded": "Queue and decision detail."
+      }
+    },
+    {
+      "id": "settings-preferences",
+      "layoutFamily": "dashboard",
+      "layoutCases": [
+        "settings-two-column"
+      ],
+      "purpose": "Manage existing personal preferences and account settings.",
+      "userQuestion": "Which preferences apply to my workspace?",
+      "stage": "act",
+      "dependencies": [
+        "workspace-shell"
+      ],
+      "evidence": [
+        "Settings route and existing save handlers"
+      ],
+      "copy": {
+        "heading": "Settings",
+        "body": [
+          "Profile · Name and email",
+          "Preferences · Currency and appearance",
+          "Notifications · Delivery preferences"
+        ],
+        "callsToAction": [
+          {
+            "label": "Save changes",
+            "target": "action:save-settings"
+          }
+        ]
+      },
+      "layout": "1152px centered setting rows, 440px label region plus 12px gap and 700px panel. Use the dealt 16px panel padding, 40px inputs and horizontal rules with 32px above and below. Use one explicit save model. Preserve distinct existing settings areas as real subviews where supported. Empty fields keep labels; validation stays inline; destructive actions sit last in their own section.",
+      "motion": {
+        "purpose": "feedback",
+        "trigger": "press",
+        "behavior": "Show save progress and settle confirmation beside the changed panel.",
+        "durationMs": 180,
+        "easing": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "reducedMotion": "Replace status immediately."
+      },
+      "componentNeeds": [],
+      "assetNeeds": [],
+      "transformation": {
+        "compact": "Stack labels above full-width panels and keep switches on title lines.",
+        "medium": "Stack where two columns would crowd fields.",
+        "expanded": "Align label and panel first lines in two columns."
+      }
+    }
+  ],
+  "responsive": [
+    "At 1440×900 reserve 224px for the plan, 252px for cash flow and up to 320px for the paired lists. With a 36px top offset and two 24px gaps, the right stack fits within 880px. Verify headings and first rows even when labels wrap. Keep account and right-column reading order coherent with the plan's finding first on desktop and net worth first on mobile.",
+    "At 641–1100px use the top navigation band, unpin accounts, and stack paired regions when either would fall below 340px. Keep four or five ledger columns with secondary fields on sublines.",
+    "At 390px use 16px canvas margins, at least 44px touch targets, labeled bottom navigation, two-line ledger rows and contained scrolling for any table that must stay tabular. Keep chart controls to one row and reserve a lane for Y-axis labels.",
+    "Apply the brand to the existing public homepage, Login, Signup, Forgot password, Reset password, Privacy, Terms, Security and Contact routes through their current views. Those standalone views retain their own headings, forms or documents and stay outside signed-in navigation. The pinned finance-home layout applies only to Overview."
+  ],
+  "interactions": [
+    "Add transaction opens in one click from Overview. Review a valid income or expense against the selected account balance, then save through the existing handler. Smart Add uses the existing parser and review step. Save updates all dependent views once, invalid input stays editable, and cancel leaves posted records unchanged.",
+    "Use real date, account, category, type and search filters, sortable headers, and a selected-row detail. Recompute filtered counts and applicable totals from the same rows. Preserve list scroll on detail return and keep filters across back navigation where supported.",
+    "Wire chart focus, touch and keyboard selection to the underlying period data. Keep tooltip and accessible values equivalent. No chart requires hover to read magnitude.",
+    "Use the existing handlers and permissions for account changes, transfers, statement import, reconciliation, budget and goal edits, recurring entries, settings, reports and approvals. Operations without local equivalents appear only when supported by the current runtime and session.",
+    "Apply the same data-state contract to every section: keep its heading and frame, use one object-specific empty sentence or add link, show formatted real zero, show a small grey dash for missing values, preserve row geometry during flat loading, retain last good values during refresh and show scoped error copy with Retry when available.",
+    "Interactive rows and controls use neutral hover and pressed feedback, an explicit active or selected marker, visible ink focus and semantic disabled states during invalid or pending operations. Static rows have no action styling. Dialogs support keyboard navigation, Escape and focus return. Route, tab, sort, filter, chart and drawer state changes use the shared interruptible 180ms timing. Reduced motion resolves immediately."
+  ],
+  "acceptanceCriteria": [
+    "Use one representative INR dataset with a 14 December snapshot and a December 1–14 posting window. The personal workspace owner checks balances and bills daily on a phone and reviews transactions and plans on desktop. The primary job is logging a transaction; the supporting jobs are reviewing available spending, checking commitments and tracing changes.",
+    "Seed five signed account balances with stable IDs, names, group, INR balance and snapshot date. Everyday ₹62,000, Reserve ₹88,000 and Investments ₹1,25,000 total ₹2,75,000. Credit card −₹18,000 and Personal loan −₹42,000 total −₹60,000. Net worth equals ₹2,15,000. A 30 November net-worth snapshot of ₹2,07,000 yields the stated +₹8,000 delta. The dashboard and dedicated view read from the same inputs.",
+    "Seed nine dated ledger records with stable IDs, payee, category, account, type and signed amount in integer paise. Post Salary ₹78,000 on Dec 1. Expenses are Rent ₹12,000 on Dec 2, Rail tickets ₹4,000 on Dec 3, Fresh Basket ₹5,000 on Dec 4, Lunch counter ₹2,500 on Dec 5, Pantry shop ₹2,000 on Dec 8, Metro pass ₹2,000 on Dec 10, Fresh Basket ₹3,000 on Dec 12 and Corner Café ₹1,500 on Dec 14. Use account opening and balance inputs consistent with the existing ledger model.",
+    "Assert that eight expenses total ₹32,000 and category sums are Housing ₹12,000, Essentials ₹10,000, Travel ₹6,000 and Dining ₹4,000. Net cash flow is +₹46,000 and savings rate rounds to 59.0%. The line endpoint, filtered ledger, review and report agree. Recent spending uses the latest expense IDs.",
+    "Seed four budget limits of ₹15,000, ₹13,000, ₹9,000 and ₹8,000 in the same category order. Assert ₹45,000 planned and ₹13,000 available. Divide by the 17 remaining days after Dec 14 to display ₹764.71 per day. Write consecutive dates and rollups from shared values.",
+    "Seed three future bills with IDs, payee, due date, amount, paying account and cadence. ₹999 + ₹1,451 + ₹549 = ₹2,999. Keep scheduled bills outside posted spending. With no other forecast movements, the Everyday account projection is ₹62,000 minus ₹2,999, or ₹59,001. Mark the projection as such.",
+    "Seed two savings goals with title, amount reserved and target. The reserved ₹60,000 and ₹28,000 reconcile to the ₹88,000 Reserve balance and add nothing to net worth a second time. Seed two investment holding values at ₹80,000 and ₹45,000; assert their sum is the Investments balance and allocation shares sum to 100%. The loan principal is the same ₹42,000 liability shown in accounts.",
+    "Seed one audit event referencing the Corner Café transaction. Use honest empty or unavailable cases for tax, financial health, carbon, AI insights, family and approvals unless existing supported inputs produce a displayable result. Verify that the quiet Sample data notice appears once per seeded view.",
+    "Verify direct entry, back navigation and access checks for every listed route. Existing public, authentication and module routes remain reachable. Browser testing must exercise transaction save and cancel, filtering, sorting, period changes, detail dismissal and focus return, mobile navigation, rapid repeated input and reduced motion.",
+    "Check 1440×900, a tablet in the defined range and 390px. Verify one h1 per view, visible first rows on Overview, no page-level horizontal scrolling, aligned signed balances, legible axes and quiet chrome. Verify hover, focus, selected, disabled, zero, empty, loading and recoverable error states using real state changes. Record measured interaction behavior during Build and Review."
+  ]
+}
