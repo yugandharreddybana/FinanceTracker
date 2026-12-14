@@ -241,7 +241,7 @@ describe("Auth refresh rotation", () => {
     const fakeJar = jar.replace(/refresh_token=[^;]*/, "refresh_token=fake.token.value");
     const res = await fetch(`${base}/api/auth/refresh`, {
       method: "POST",
-      headers: { cookie: fakeJar },
+      headers: { cookie: fakeJar, "X-CSRF-Token": csrfFrom(jar) },
     });
     assert.equal(res.status, 401);
   });
@@ -285,19 +285,19 @@ describe("Auth refresh rotation", () => {
 
   test("logout revokes refresh session", async () => {
     const csrfRes = await fetch(`${base}/api/auth/csrf`);
-    const jar = cookiesFrom(csrfRes);
-    const csrfToken = csrfFrom(csrfRes);
+    const authedJar = mergeCookies(jar, csrfRes);
+    const csrfToken = csrfFrom(authedJar);
     const res = await fetch(`${base}/api/auth/logout`, {
       method: "POST",
       credentials: "include",
-      headers: { cookie: jar, "X-CSRF-Token": csrfToken },
+      headers: { cookie: authedJar, "X-CSRF-Token": csrfToken },
     });
     assert.equal(res.status, 200);
 
     const res2 = await fetch(`${base}/api/auth/refresh`, {
       method: "POST",
       credentials: "include",
-      headers: { cookie: jar },
+      headers: { cookie: authedJar, "X-CSRF-Token": csrfToken },
     });
     assert.equal(res2.status, 401);
   });
@@ -322,7 +322,7 @@ describe("Auth owner isolation", () => {
     jarA = mergeCookies(jarA, regResA);
 
     const csrfResA2 = await fetch(`${base}/api/auth/csrf`);
-    jarA = cookiesFrom(csrfResA2);
+    jarA = mergeCookies(jarA, csrfResA2);
     const csrfTokenA2 = csrfFrom(jarA);
 
     const sealRes = await fetch(`${base}/api/vault/secrets`, {
@@ -340,7 +340,7 @@ describe("Auth owner isolation", () => {
     const emailB = `vault-b-${Date.now()}@example.com`;
     const csrfResB = await fetch(`${base}/api/auth/csrf`);
     let jarB = cookiesFrom(csrfResB);
-    const csrfTokenB = csrfFrom(csrfResB);
+    const csrfTokenB = csrfFrom(jarB);
     const regResB = await fetch(`${base}/api/auth/register`, {
       method: "POST",
       headers: {
@@ -354,8 +354,8 @@ describe("Auth owner isolation", () => {
     jarB = mergeCookies(jarB, regResB);
 
     const csrfResB2 = await fetch(`${base}/api/auth/csrf`);
-    jarB = cookiesFrom(csrfResB2);
-    const csrfTokenB2 = csrfFrom(jarB2);
+    jarB = mergeCookies(jarB, csrfResB2);
+    const csrfTokenB2 = csrfFrom(jarB);
 
     const getRes = await fetch(`${base}/api/vault/secrets/${idA}`, {
       method: "GET",
@@ -367,7 +367,7 @@ describe("Auth owner isolation", () => {
     const delRes = await fetch(`${base}/api/vault/secrets/${idA}`, {
       method: "DELETE",
       credentials: "include",
-      headers: { cookie: jarB },
+      headers: { cookie: jarB, "X-CSRF-Token": csrfTokenB2 },
     });
     assert.equal(delRes.status, 404);
   });
@@ -376,8 +376,8 @@ describe("Auth owner isolation", () => {
     const emailC = `vault-c-${Date.now()}@example.com`;
     const csrfResC = await fetch(`${base}/api/auth/csrf`);
     let jarC = cookiesFrom(csrfResC);
-    const csrfTokenC = csrfFrom(csrfResC);
-    await fetch(`${base}/api/auth/register`, {
+    const csrfTokenC = csrfFrom(jarC);
+    const regResC = await fetch(`${base}/api/auth/register`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -386,12 +386,13 @@ describe("Auth owner isolation", () => {
       },
       body: JSON.stringify({ name: "User C", email: emailC, password: "correct-horse-battery-staple" }),
     });
-    jarC = mergeCookies(jarC, await fetch(`${base}/api/auth/csrf`).then(r => cookiesFrom(r)));
+    assert.equal(regResC.status, 201);
+    jarC = mergeCookies(jarC, regResC);
     const csrfResC2 = await fetch(`${base}/api/auth/csrf`);
-    jarC = cookiesFrom(csrfResC2);
+    jarC = mergeCookies(jarC, csrfResC2);
     const csrfTokenC2 = csrfFrom(jarC);
 
-    await fetch(`${base}/api/vault/secrets`, {
+    const sealResC = await fetch(`${base}/api/vault/secrets`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -400,6 +401,7 @@ describe("Auth owner isolation", () => {
       },
       body: JSON.stringify({ purpose: "user-c-purse", plaintext: "user-c-secret" }),
     });
+    assert.equal(sealResC.status, 201);
 
     const listRes = await fetch(`${base}/api/vault/secrets`, {
       method: "GET",

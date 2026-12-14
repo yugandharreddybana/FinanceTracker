@@ -3,6 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { Decimal, money } from "../../shared/money.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { consumeAiCredit } from "../services/subscription.js";
+import { selectModelForRole, searchDocumentChunks, type AiModelRole } from "../services/aiRouter.js";
 import {
   normalizeProcessInputItems,
   sortBankAccountsFirst,
@@ -1363,6 +1364,18 @@ router.post("/tax-suggestions", authMiddleware, aiLimiter, async (req, res) => {
     console.error("AI Tax Suggestions Error:", error.message);
     res.status(500).json({ error: aiPublicError(error) });
   }
+});
+
+router.get("/route-info", authMiddleware, (req, res) => {
+  const role = String(req.query.role || "FAST_ROUTER").toUpperCase() as AiModelRole;
+  res.json({ role, ...selectModelForRole(role) });
+});
+
+router.post("/rag-search", authMiddleware, async (req, res) => {
+  const uid = (req as any).user?.uid;
+  const query = String(req.body?.query || "");
+  const limit = Math.min(Math.max(Number(req.body?.limit || 5), 1), 20);
+  res.json({ chunks: await searchDocumentChunks(uid, query, limit) });
 });
 
 export { router as aiRouter };

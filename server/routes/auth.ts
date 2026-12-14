@@ -19,6 +19,7 @@ import {
   verifyEmailToken,
 } from "../services/users.js";
 import { sendMail } from "../services/mail.js";
+import * as family from "../services/family.js";
 import * as audit from "../services/audit.js";
 import * as webauthn from "../services/webauthn.js";
 
@@ -47,13 +48,13 @@ router.post("/register", authLimiter, asyncHandler(async (req, res) => {
   }).parse(req.body);
   const session = await registerUser(body.email, body.password, body.name);
   setAuthCookies(res, session.access, session.refresh);
-  const token = startEmailVerification(session.user.email);
-  const linkToken = await token;
+  const linkToken = await startEmailVerification(session.user.email);
+  let verificationEmailSent = false;
   if (linkToken) {
     const base = process.env.FRONTEND_URL || "http://localhost:3000";
-    await sendMail(session.user.email, "Verify your FinanceTracker email", `${base}/verify-email?token=${encodeURIComponent(linkToken)}`);
+    verificationEmailSent = await sendMail(session.user.email, "Verify your FinanceTracker email", `${base}/verify-email?token=${encodeURIComponent(linkToken)}`);
   }
-  res.status(201).json({ user: session.user });
+  res.status(201).json({ user: session.user, verificationEmailSent });
 }));
 
 router.post("/login", authLimiter, asyncHandler(async (req, res) => {
@@ -102,9 +103,10 @@ router.post("/refresh", asyncHandler(async (req, res) => {
   }
   const newToken = createOpaqueRefreshToken();
   const newTokenHash = hashRefreshToken(newToken);
-  await db().$transaction([
-    db().refreshSession.delete({ where: { id: session.id } }),
-    db().refreshSession.create({
+  const rotated = await db().$transaction(async (tx) => {
+    const consumed = await tx.refreshSession.deleteMany({ where: { id: session.id, tokenHash } });
+    if (consumed.count !== 1) return false;
+    await tx.refreshSession.create({
       data: {
         id: crypto.randomUUID(),
         userId: session.userId,
@@ -115,8 +117,10 @@ router.post("/refresh", asyncHandler(async (req, res) => {
         lastActivityAt: now,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       },
-    }),
-  ]);
+    });
+    return true;
+  });
+  if (!rotated) throw new HttpError(401, "Unauthorized");
   const sessionUser = { uid: user.id, email: user.email || session.email, name: user.displayName || session.displayName || "", tokenVersion: user.tokenVersion };
   setAuthCookies(res, createAccessToken(sessionUser), newToken);
   res.json({ user: { uid: sessionUser.uid, email: sessionUser.email, name: sessionUser.name } });

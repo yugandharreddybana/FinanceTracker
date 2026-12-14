@@ -1,10 +1,12 @@
 import { apiFetch } from "./api";
-import type { HitlAction, HitlActionSummary, HitlActionDetail, HitlCreatePayload, HitlEditPayload, HitlRejectPayload } from "../types";
+import type { HitlActionSummary, HitlActionDetail, HitlCreatePayload, HitlEditPayload, HitlRejectPayload } from "../types";
+
+const baseUrl = "";
 
 export const hitlApi = {
-  listHitlActions: (status?: string): Promise<{ entries: HitlActionSummary[] }> => {
+  listHitlActions: (status?: string): Promise<{ actions: HitlActionSummary[]; entries: HitlActionSummary[] }> => {
     const url = status
-      ? `${window.location.origin}/api/finance/hitl?status=${encodeURIComponent(status)}`
+      ? `${baseUrl}/api/finance/hitl?status=${encodeURIComponent(status)}`
       : `${baseUrl}/api/finance/hitl`;
     return apiFetch(url);
   },
@@ -41,8 +43,6 @@ export const hitlApi = {
   },
 
   getAiModels: (): Promise<{ models: Array<{ role: string; slug: string; fallbackSlug?: string; embeddingDims?: number }> }> => {
-    return apiFetch(`${baseUrl}/api/finance/hitl/ai/models`);
+    return apiFetch(`${baseUrl}/api/finance/ai/models`);
   },
 };
-
-const baseUrl = "";

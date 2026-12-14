@@ -1,4 +1,4 @@
-import { Decimal, money } from "../../shared/money.js";
+import { Decimal, money, moneyFrom } from "../../shared/money.js";
 
 export type SmartGoal = { id: string; name: string };
 export type SmartAccount = {
@@ -220,15 +220,17 @@ export function normalizeProcessInputItems(
     const next: Record<string, unknown> = { ...item };
 
     if (intent === "TRANSACTION") {
-      let cur = normalizeCurrencyCode(next.currency);
-      if (!cur && textCcy) next.currency = textCcy;
-      cur = normalizeCurrencyCode(next.currency);
+      const normalized = normalizeCurrencyCode(next.currency);
+      if (normalized) next.currency = normalized;
+      if (!normalizeCurrencyCode(next.currency) && textCcy) next.currency = textCcy;
+      const cur = normalizeCurrencyCode(next.currency);
       const resolved = resolveAccountFromHint(extendedAccounts, next.account, {
         currencyIso: cur || textCcy,
       });
       if (resolved?.name) next.account = resolved.name;
       if (!normalizeCurrencyCode(next.currency) && resolved?.currency) next.currency = resolved.currency;
       if (!normalizeCurrencyCode(next.currency) && textCcy) next.currency = textCcy;
+      if (typeof next.amount === "string" || typeof next.amount === "number") next.amount = moneyFrom(next.amount, 4);
       if (!next.type) next.type = "expense";
       return next;
     }
@@ -243,7 +245,10 @@ export function normalizeProcessInputItems(
         const existing = resolveBudgetFromHint(ctx.budgets, next.category, next.budgetId);
         if (existing && !next.budgetId) next.budgetId = existing.id;
       }
+      if (typeof next.limit === "string" || typeof next.limit === "number") next.limit = moneyFrom(next.limit, 4);
       if (!normalizeCurrencyCode(next.currency) && textCcy) next.currency = textCcy;
+      const normalized = normalizeCurrencyCode(next.currency);
+      if (normalized) next.currency = normalized;
       return next;
     }
 
@@ -286,7 +291,11 @@ export function normalizeProcessInputItems(
     }
 
     if (intent === "SAVINGS_GOAL" || intent === "RECURRING_PAYMENT" || intent === "LOAN") {
+      if (typeof next.target === "string" || typeof next.target === "number") next.target = moneyFrom(next.target, 4);
+      if (typeof next.amount === "string" || typeof next.amount === "number") next.amount = moneyFrom(next.amount, 4);
       if (!normalizeCurrencyCode(next.currency) && textCcy) next.currency = textCcy;
+      const normalized = normalizeCurrencyCode(next.currency);
+      if (normalized) next.currency = normalized;
     }
 
     return next;

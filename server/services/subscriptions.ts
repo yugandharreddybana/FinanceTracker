@@ -397,6 +397,35 @@ export async function listSubscriptionCharges(userId: string, subscriptionId: st
   });
 }
 
+export async function recordSubscriptionCharge(
+  userId: string,
+  subscriptionId: string,
+  input: { merchant?: string; amount: string; currency?: string; chargeDate: string },
+) {
+  const subscription = await db().subscription.findFirst({ where: { id: subscriptionId, userId } });
+  if (!subscription) throw new HttpError(404, "Subscription not found");
+  const amount = money(new Decimal(input.amount), 4);
+  if (new Decimal(amount).lte(0)) throw new HttpError(400, "amount must be positive");
+  const chargeDate = new Date(input.chargeDate);
+  if (Number.isNaN(chargeDate.getTime())) throw new HttpError(400, "chargeDate is invalid");
+  const merchant = (input.merchant || subscription.merchant).trim();
+  if (!merchant) throw new HttpError(400, "merchant is required");
+  const currency = (input.currency || subscription.currency || "INR").toUpperCase();
+  return db().subscriptionCharge.create({
+    data: {
+      id: crypto.randomUUID(),
+      userId,
+      subscriptionId,
+      merchant,
+      amount,
+      currency,
+      chargeDate,
+      matchHash: computeChargeMatchHash(merchant, amount, currency, chargeDate),
+      matchStatus: "UNMATCHED",
+    },
+  });
+}
+
 export async function postUpiAutoReversal(
   userId: string,
   input: { accountId: string; originalEntryId: string; amount: string; transactionDate: string; currency?: string },

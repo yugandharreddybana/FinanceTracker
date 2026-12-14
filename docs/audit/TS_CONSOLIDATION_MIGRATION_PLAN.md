@@ -59,7 +59,6 @@ JSON responses use `decimal.js` `toFixed` strings. Request bodies that send a JS
 | `bank_accounts` | `BankAccount` | soft delete, `version` optimistic lock, one primary per user |
 | `budgets` | `Budget` | `budget_limit` JSON name `limit`; `spent` is server-owned |
 | `family_accounts` | `FamilyAccount` | soft delete, JSON members |
-| `family_invitations` | `FamilyInvitation` | FK to family, cascade |
 | `income_sources` | `IncomeSource` | legacy `date` column kept |
 | `investments` | `Investment` | `current_price` not client-writable on update |
 | `loans` | `Loan` | server amortisation, soft delete, `monthlyemi` |

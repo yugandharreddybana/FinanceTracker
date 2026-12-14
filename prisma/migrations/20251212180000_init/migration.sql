@@ -101,21 +101,6 @@ CREATE TABLE "finance_app"."family_accounts" (
 );
 
 -- CreateTable
-CREATE TABLE "finance_app"."family_invitations" (
-    "id" VARCHAR(64) NOT NULL,
-    "family_id" VARCHAR(255) NOT NULL,
-    "inviter_id" VARCHAR(64) NOT NULL,
-    "invitee_email" VARCHAR(255) NOT NULL,
-    "token" VARCHAR(64) NOT NULL,
-    "status" VARCHAR(20) NOT NULL DEFAULT 'PENDING',
-    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "expires_at" TIMESTAMPTZ(6) NOT NULL,
-    "accepted_at" TIMESTAMPTZ(6),
-
-    CONSTRAINT "family_invitations_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
 CREATE TABLE "finance_app"."income_sources" (
     "id" VARCHAR(255) NOT NULL,
     "user_id" VARCHAR(255) NOT NULL,
@@ -353,15 +338,6 @@ CREATE INDEX "idx_budgets_category" ON "finance_app"."budgets"("category");
 CREATE INDEX "idx_family_accounts_owner_id" ON "finance_app"."family_accounts"("owner_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "family_invitations_token_key" ON "finance_app"."family_invitations"("token");
-
--- CreateIndex
-CREATE INDEX "idx_family_invitations_token" ON "finance_app"."family_invitations"("token");
-
--- CreateIndex
-CREATE INDEX "idx_family_invitations_invitee" ON "finance_app"."family_invitations"("invitee_email", "status");
-
--- CreateIndex
 CREATE INDEX "idx_income_sources_user_id" ON "finance_app"."income_sources"("user_id");
 
 -- CreateIndex
@@ -429,9 +405,6 @@ CREATE INDEX "email_verifications_email_idx" ON "finance_app"."email_verificatio
 
 -- CreateIndex
 CREATE INDEX "webauthn_challenges_challenge_idx" ON "finance_app"."webauthn_challenges"("challenge");
-
--- AddForeignKey
-ALTER TABLE "finance_app"."family_invitations" ADD CONSTRAINT "family_invitations_family_id_fkey" FOREIGN KEY ("family_id") REFERENCES "finance_app"."family_accounts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 
 -- Flyway V2-V15 constraints, pgvector, append-only audit

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { db } from '../lib/prisma.js';
 import { HttpError } from '../lib/http.js';
 import { Decimal } from '../../shared/money.js';
+import { applyApprovedProposal, notifyStatementRejected } from './approvals.js';
 
 const HITL_ID_PREFIX = 'hitl_';
 const MAX_PROPOSAL_SIZE = 32 * 1024; // 32 KiB
@@ -31,6 +32,7 @@ function validateCheckpoint(checkpoint: string): void {
 function validateRiskTier(checkpoint: string, riskTier: number): void {
   const cp = CHECKPOINTS[checkpoint];
   if (!cp) throw new HttpError(400, `Invalid checkpoint: ${checkpoint}`);
+  if (riskTier === 0) throw new HttpError(400, 'Tier 0 is not queued');
   if (riskTier < 0 || riskTier > cp.maxRiskTier) {
     throw new HttpError(400, `Risk tier ${riskTier} exceeds maximum ${cp.maxRiskTier} for checkpoint ${checkpoint}`);
   }
@@ -43,8 +45,10 @@ function validateMoneyFields(obj: unknown, path: string = ''): void {
       const keyPath = path ? `${path}.${key}` : key;
       if (key === 'amount' || key === 'price' || key === 'quantity' || key === 'rate') {
         if (typeof value !== 'string' || !/^-?\d{1,14}(\.\d{1,4})?$/.test(value)) {
-          throw new HttpError(400, `Proposal money field is not a decimal string: ${keyPath}`);
+          throw new HttpError(400, `Proposal money field is not a decimal string`);
         }
+      } else if (Array.isArray(value)) {
+        value.forEach((item, idx) => validateMoneyFields(item, `${keyPath}[${idx}]`));
       } else if (typeof value === 'object' && value !== null) {
         validateMoneyFields(value, keyPath);
       } else if (Array.isArray(value)) {
@@ -104,34 +108,36 @@ export async function createHitlProposal(
   }
 
   const id = newHitlId();
-  await db().hitlActionQueue.create({
-    data: {
-      id,
-      userId,
-      checkpoint: payload.checkpoint,
-      riskTier: payload.riskTier,
-      status: 'PENDING',
-      title: payload.title,
-      proposalJson: payload.proposalJson as Prisma.InputJsonValue,
-      diffJson: {} as Prisma.InputJsonValue,
-      citedCalcIds: payload.citedCalcIds || [],
-      citedRecordIds: payload.citedRecordIds || [],
-    },
-  });
-
-  await db().hitlAuditLog.create({
-    data: {
-      id: `log-${crypto.randomBytes(16).toString('hex')}`,
-      actionId: id,
-      event: 'PROPOSED',
-      actorId: userId,
-      payload: {
-        action: 'create',
+  await db().$transaction(async (tx) => {
+    await tx.hitlActionQueue.create({
+      data: {
+        id,
+        userId,
         checkpoint: payload.checkpoint,
         riskTier: payload.riskTier,
+        status: 'PENDING',
         title: payload.title,
-      } as Prisma.InputJsonValue,
-    },
+        proposalJson: payload.proposalJson as Prisma.InputJsonValue,
+        diffJson: {} as Prisma.InputJsonValue,
+        citedCalcIds: payload.citedCalcIds || [],
+        citedRecordIds: payload.citedRecordIds || [],
+      },
+    });
+
+    await tx.hitlAuditLog.create({
+      data: {
+        id: `log-${crypto.randomBytes(16).toString('hex')}`,
+        actionId: id,
+        event: 'PROPOSED',
+        actorId: userId,
+        payload: {
+          action: 'create',
+          checkpoint: payload.checkpoint,
+          riskTier: payload.riskTier,
+          title: payload.title,
+        } as Prisma.InputJsonValue,
+      },
+    });
   });
 
   return { id, status: 'PENDING' };
@@ -234,12 +240,14 @@ export async function approveHitlAction(userId: string, id: string): Promise<{ i
     throw new HttpError(409, 'Action is not pending');
   }
 
-  await db().$transaction([
-    db().hitlActionQueue.update({
-      where: { id },
+  await db().$transaction(async (tx) => {
+    const decided = await tx.hitlActionQueue.updateMany({
+      where: { id, userId, status: 'PENDING' },
       data: { status: 'APPROVED', decidedAt: new Date(), decidedBy: userId },
-    }),
-    db().hitlAuditLog.create({
+    });
+    if (decided.count !== 1) throw new HttpError(409, 'Action is not pending');
+    await applyApprovedProposal(tx, entry);
+    await tx.hitlAuditLog.create({
       data: {
         id: `log-${crypto.randomBytes(16).toString('hex')}`,
         actionId: id,
@@ -247,8 +255,8 @@ export async function approveHitlAction(userId: string, id: string): Promise<{ i
         actorId: userId,
         payload: { action: 'approve', checkpoint: entry.checkpoint } as Prisma.InputJsonValue,
       },
-    }),
-  ]);
+    });
+  });
 
   return { id, status: 'APPROVED' };
 }
@@ -269,11 +277,19 @@ export async function editHitlAction(userId: string, id: string, payload: { prop
     throw new HttpError(400, 'Proposal is too large');
   }
 
-  const diffJson = computeDiff(entry.proposalJson as Record<string, unknown>, payload.proposalJson);
+  const originalProposal = entry.proposalJson as Record<string, unknown>;
+  if (entry.checkpoint === 'DOCUMENT_INGESTION' && originalProposal.kind === 'STATEMENT_RECONCILIATION') {
+    if (payload.proposalJson.kind !== 'STATEMENT_RECONCILIATION'
+      || payload.proposalJson.importId !== originalProposal.importId) {
+      throw new HttpError(400, 'Statement proposal must keep its importId');
+    }
+  }
 
-  await db().$transaction([
-    db().hitlActionQueue.update({
-      where: { id },
+  const diffJson = computeDiff(originalProposal, payload.proposalJson);
+
+  await db().$transaction(async (tx) => {
+    const decided = await tx.hitlActionQueue.updateMany({
+      where: { id, userId, status: 'PENDING' },
       data: {
         proposalJson: payload.proposalJson as Prisma.InputJsonValue,
         editedJson: payload.proposalJson as Prisma.InputJsonValue,
@@ -282,8 +298,10 @@ export async function editHitlAction(userId: string, id: string, payload: { prop
         decidedAt: new Date(),
         decidedBy: userId,
       },
-    }),
-    db().hitlAuditLog.create({
+    });
+    if (decided.count !== 1) throw new HttpError(409, 'Action is not pending');
+    await applyApprovedProposal(tx, entry, payload.proposalJson);
+    await tx.hitlAuditLog.create({
       data: {
         id: `log-${crypto.randomBytes(16).toString('hex')}`,
         actionId: id,
@@ -295,8 +313,8 @@ export async function editHitlAction(userId: string, id: string, payload: { prop
           diffJson,
         } as Prisma.InputJsonValue,
       },
-    }),
-  ]);
+    });
+  });
 
   return { id, status: 'EDITED_APPROVED', diffJson };
 }
@@ -310,12 +328,14 @@ export async function rejectHitlAction(userId: string, id: string, payload: { re
     throw new HttpError(409, 'Action is not pending');
   }
 
-  await db().$transaction([
-    db().hitlActionQueue.update({
-      where: { id },
+  await db().$transaction(async (tx) => {
+    const decided = await tx.hitlActionQueue.updateMany({
+      where: { id, userId, status: 'PENDING' },
       data: { status: 'REJECTED', decidedAt: new Date(), decidedBy: userId },
-    }),
-    db().hitlAuditLog.create({
+    });
+    if (decided.count !== 1) throw new HttpError(409, 'Action is not pending');
+    await notifyStatementRejected(tx, entry);
+    await tx.hitlAuditLog.create({
       data: {
         id: `log-${crypto.randomBytes(16).toString('hex')}`,
         actionId: id,
@@ -323,8 +343,8 @@ export async function rejectHitlAction(userId: string, id: string, payload: { re
         actorId: userId,
         payload: { action: 'reject', checkpoint: entry.checkpoint, reason: payload.reason || null } as Prisma.InputJsonValue,
       },
-    }),
-  ]);
+    });
+  });
 
   return { id, status: 'REJECTED' };
 }

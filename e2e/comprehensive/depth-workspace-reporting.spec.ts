@@ -48,7 +48,6 @@ test.describe('Depth: investments, forecasting, tax, reports, audit, family, set
       const onboardingTitle = page.getByRole('heading', { name: /Family & Joint Accounts/i });
       if (await onboardingTitle.isVisible()) {
         await expect(page.getByRole('button', { name: /Create Family/i })).toBeVisible();
-        await expect(page.getByRole('button', { name: /Join Family/i })).toBeVisible();
       } else {
         await expect(page.getByRole('heading', { name: /Workspace/i }).first()).toBeVisible();
       }

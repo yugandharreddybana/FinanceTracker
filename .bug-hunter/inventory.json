@@ -1,0 +1,1058 @@
+[
+  {
+    "path": "appServer.ts",
+    "sha256": "fa11d82b1468047342114625a9f5dc43cba24cc86effc42eb610067aae69d6fa",
+    "bytes": 1717,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\api\\[...path].js",
+    "sha256": "d913b55460ef0cea46564a9a3cb073a0dea22390346619ff530f0d760ad16089",
+    "bytes": 178,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\appServer.js",
+    "sha256": "2bda310d6af6de66c97ddb6442f51c50e4760c3aeee92d805eb8fb8e1b486419",
+    "bytes": 1789,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\app.js",
+    "sha256": "11bbe8a58d34c2e862b34d4cfda10653a47bfbafd5ec6b819baa045145211d18",
+    "bytes": 4091,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\jobs\\schedulers.js",
+    "sha256": "e29ddb9b03f08b1c2e5c277509022feb160f3e4d6d19afb8bb99e878fbf6c54d",
+    "bytes": 6322,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\cookies.js",
+    "sha256": "f83dec0352fe1c7b5254a78adf401f4fb3631070e0baed25590827dd87fbc9a0",
+    "bytes": 989,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\csrf.js",
+    "sha256": "7878d5211a074071b8cfa936c9e1e4bf301d389497f677b7c69c7f9cad1180d2",
+    "bytes": 938,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\dates.js",
+    "sha256": "19ed69d99aa37e8858dd824534978554b8e11e53aca22beb3b06e46a7a1142e2",
+    "bytes": 1588,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\http.js",
+    "sha256": "45dc2d6d6509a7e1352f68b37852b87151f9265506cdf632bf11fe72ea412cda",
+    "bytes": 736,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\jwt.js",
+    "sha256": "2922d118065a981f2ebfd5d053c5e87e64b13615a582b4757f0ae7ab88d595bb",
+    "bytes": 4330,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\moneyInput.js",
+    "sha256": "6163e8b5624ad253d904d997fa3de0dd630fe4c895c3e62ece45745b5df7a08c",
+    "bytes": 1199,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\password.js",
+    "sha256": "9010c0b84c4e045c00519b92d65799f2293c80e28f52c4b08ca993c595a41499",
+    "bytes": 688,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\prisma.js",
+    "sha256": "82fe6de1b8798601965e5b64af4e729f8118a9e579a64576d077226c3937360f",
+    "bytes": 320,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\secretBox.js",
+    "sha256": "bee5289c313e62494bc12f33f3f059d24a45abee0bf030812ea303301e0e6966",
+    "bytes": 1277,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\lib\\smartAddNormalize.js",
+    "sha256": "cff2cf334f361cb32fe3512cbc626492009cff6b6466fbcc7a43ebc8da301d5a",
+    "bytes": 10226,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\middleware\\aiQuota.js",
+    "sha256": "3537aecf5e485b5da00be0d02afca588c7f4a1b6622d201db00f6c48c02c5ad1",
+    "bytes": 521,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\middleware\\auth.js",
+    "sha256": "3d51fbfdd6520d4c0d17583b3f2152e681a6501b5e2763028d954df772456b76",
+    "bytes": 2938,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\middleware\\csrf.js",
+    "sha256": "c46c090fc2d59976c5d7ebbcfffc83c17e75ad8e82bf6ef254388c65f22da6d8",
+    "bytes": 608,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\routes\\ai.js",
+    "sha256": "40e6891d37b10aa0eb12892d8ad4a66af1e95976d87e3f2dea9ccabbe3da27eb",
+    "bytes": 62313,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\routes\\auth.js",
+    "sha256": "5902123b315aa3613d0dd6020e20221be694036990b82666b478ef4a9d8e8dbc",
+    "bytes": 8411,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\routes\\billing.js",
+    "sha256": "c494988e46b856a63548f5f2aaa15b0fd5cafb5550f82d16e1bebfbf7cca7ebf",
+    "bytes": 5331,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\routes\\finance.js",
+    "sha256": "40711dba3a47d686758acea714452bd152b6e76f304d71352bea950f27a495df",
+    "bytes": 12039,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\routes\\investment.js",
+    "sha256": "902ee4b7d5014a72d3c5200ef64c2d387779cfe4d1d4c4069b0152d48daea55d",
+    "bytes": 3856,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\routes\\subscription.js",
+    "sha256": "3e6a54423d258d1321fc7e439f74949f980cd0d5c1addb7c0f6f323e1092e311",
+    "bytes": 1584,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\audit.js",
+    "sha256": "56f8af9f6eb63d8b1fb962a7db292d596c06915693c7820af95734dc839d72aa",
+    "bytes": 1339,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\family.js",
+    "sha256": "442d739e7f81281fb89da19d2ecb614321d2b6c68194cbf4655fe86337aa3225",
+    "bytes": 4120,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\ledger.js",
+    "sha256": "dfbd50ee2f0ac62750d0d418a926bf2497349e663474d5b902e524701725ea50",
+    "bytes": 25868,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\loans.js",
+    "sha256": "f4bd40069a6695ab32022e84415c3244c5dc67014c4768baeb5fd4528c0a7c24",
+    "bytes": 7558,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\mail.js",
+    "sha256": "0e1264f6ff044a5db74e66d1bcc36c4108cbecc49ab97a04c131811305e8aae0",
+    "bytes": 834,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\plans.js",
+    "sha256": "61226b48b685ee2545dc67bcd1dbf1af5a32ab010c43f05f6ad90aea37b7cb82",
+    "bytes": 3250,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\resources.js",
+    "sha256": "ff599a8a2897da8d52f2f2261a39d4350749fc8c0817a491ec4842fce85f26c2",
+    "bytes": 27182,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\subscription.js",
+    "sha256": "bb0b8cc5bd6436871a02cafa04c6ca625f803c5292d565da7f0adf150cee237a",
+    "bytes": 3369,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\users.js",
+    "sha256": "ececd2fac0f30a67da96c23029b248ab6f1102e8c19c04b566f7333db13ca86c",
+    "bytes": 11330,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\server\\services\\webauthn.js",
+    "sha256": "6ca28ffea393d76f104761f7b5657ae50ee4867a0c61e97927ae492ee20c0a2b",
+    "bytes": 5673,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "dist-server\\shared\\money.js",
+    "sha256": "b85cd95feba5b87d8078c115bfe1f6c92a88eeba5e40c9d580bb5ec20faa4ecc",
+    "bytes": 2913,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "scripts\\live-spa-verify.mjs",
+    "sha256": "0dac916322140b6ea1524f46ceef144ae1043ed1a2a88224aec070ccc2567bab",
+    "bytes": 3721,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\app.ts",
+    "sha256": "9a34be84b6cebf25c2787aee9d138ffd886055da621b563775007346a942b476",
+    "bytes": 4135,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\jobs\\schedulers.ts",
+    "sha256": "52c2aefc28961a3dd9d57429445c710025d53b26397ecc6180b821c72391fb4b",
+    "bytes": 5876,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\cookies.ts",
+    "sha256": "1c99df30be1b1bd3c86baf4efc4edb85a0ebc5e940b4922a686acdb4bce1b92a",
+    "bytes": 1121,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\csrf.ts",
+    "sha256": "ce00f27d9847da61c4f46057c8fbf342afd3601a04d2d9dfa2d3d146650aff92",
+    "bytes": 916,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\dates.ts",
+    "sha256": "6f0bdb83f73b846fff4528236251a94aa24931f85751e4c08ea1adf027940c11",
+    "bytes": 1661,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\http.ts",
+    "sha256": "3b96a796563f7844fec1c9ee4891fdafc0d6e95e0592200bf6eb01287b4aaddc",
+    "bytes": 962,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\jwt.ts",
+    "sha256": "542b44e784404a1974eff2ab04094b389b8b48e145f0d81335d08cc614e36d2a",
+    "bytes": 5047,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\moneyInput.ts",
+    "sha256": "6f8f933dbb3a19a09bf2a7fbf88bfd9fbf4a0b78c6b91524ed4062ba16700c0f",
+    "bytes": 1340,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\password.ts",
+    "sha256": "9566b015280039aa218e8620dcdbf3ff321fee3a7b33118e2aecea6304b060a6",
+    "bytes": 729,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\prisma.ts",
+    "sha256": "2cb9d8397ca385986ee259f51a33ca017c6e9e8616d69aefd6d5146e38998656",
+    "bytes": 335,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\secretBox.ts",
+    "sha256": "c720a952c6b417a4c44657ce23858b8d7014d58edf2559251f126532822f9b2d",
+    "bytes": 1246,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\lib\\smartAddNormalize.ts",
+    "sha256": "91e082ec46c7ab000bcae564ebb58a3660d54b7c6bd7b71ca7afb1317b7ed8be",
+    "bytes": 10972,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\middleware\\aiQuota.ts",
+    "sha256": "3379d6f42554c295d3a6330c637d6276c07202efc0e1446c33f42919d1e3d1f6",
+    "bytes": 553,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\middleware\\auth.ts",
+    "sha256": "e632a9cfc527e53ee1df3f8a3337a26de9588396a7d7a00da435878bcf10c640",
+    "bytes": 4218,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\middleware\\csrf.ts",
+    "sha256": "66c2f43938bca891e424166d6a54cb3ae7f1197c3bcdae526f51dacd70a1df13",
+    "bytes": 661,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\routes\\ai.ts",
+    "sha256": "5cbc9bdf819cc7f682ca30e9337f0fd52c3b789936519ae6ce9e0e5ff0027be0",
+    "bytes": 61441,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\routes\\auth.ts",
+    "sha256": "0023270a23ef53dcdf8e8960bd89179478950669fc082ea171c874df12567918",
+    "bytes": 10249,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\routes\\billing.ts",
+    "sha256": "37e9d4b7cf8a588d561469840578dfd2881e14228bc86c012cf73bf0aff767ec",
+    "bytes": 5357,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\routes\\finance.ts",
+    "sha256": "5ada25f740ac9cb6aa63129f6c495411511e2177de8bee074a587579e17ac485",
+    "bytes": 34950,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\routes\\investment.ts",
+    "sha256": "703506c0d419a3f7c7d8e10c8eeba1a858ca92c721d06bffa1bd949e5fa73e11",
+    "bytes": 9415,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\routes\\subscription.ts",
+    "sha256": "8b4b464d486b9e90743f768052fd463a92f1ee6bdacd71cfd5ed1177024ff62d",
+    "bytes": 1545,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\routes\\vault.ts",
+    "sha256": "4dfd84eff76efd1399a9c0d77cccff5edec7d12cfd395fd6f9a93f48f31f207b",
+    "bytes": 1322,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\aiRouter.ts",
+    "sha256": "d069850d7673bd4399d86fa9ce38567f41167bb2c681e0caa1ac9ffdb547560e",
+    "bytes": 1562,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\audit.ts",
+    "sha256": "5e90d166c1cb22ac824b0c31032e244147bd8e5b718b2354b0b1b2a4a56beafc",
+    "bytes": 1362,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\calibration.ts",
+    "sha256": "f7ef929c07b30adeabb02195a94dc7d25be3902cf0005671f55f6c3d1255c999",
+    "bytes": 1896,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\cards.ts",
+    "sha256": "7d15ffce0a19f705532ae51bdfb6e06c1adb3768d909e87e7e3f9050c153386a",
+    "bytes": 19856,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\family.ts",
+    "sha256": "ac37c596e6888893bad80a0c98816e4ddc0df4c76b876c55b9d071d0163443b0",
+    "bytes": 5908,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\hitl.ts",
+    "sha256": "84ed09b3c88373e269789547d32c7861043fed32884d4d2bc98cd06e609331f1",
+    "bytes": 12029,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\insurance.ts",
+    "sha256": "7d5dabd46729b3b4756db4f10d00827caa1a733e3f4f51aa315505105470a148",
+    "bytes": 4944,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\investmentsModule.ts",
+    "sha256": "6fdf230c0c7b66d9e00c49d0b76612834dc19b87f0591b752bd725757664e97e",
+    "bytes": 14036,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\ledger.ts",
+    "sha256": "c1770ad5cfe7f0e1d63912b144ad296022d1e6ac33930a9e3a94684be0907870",
+    "bytes": 29826,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\loans.ts",
+    "sha256": "0bef0a070aa227a69cb0637b7e5fc467b57dd93df030e50d23abafed491a88f4",
+    "bytes": 8631,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\mail.ts",
+    "sha256": "10ecc4f8ad2fb05c3216ae3472fc02c3dbcdc0b9a65bbe43a541c4e11df4b83b",
+    "bytes": 908,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\marketData.ts",
+    "sha256": "9b19227b2eba0a0b6ce4198c425c96e4a2478b1b22f0f7f894a32062bcf91fbf",
+    "bytes": 2828,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\payslip.ts",
+    "sha256": "d2192e22005d7917552524a91560f8208378f873c57b8facab91bde22edef58b",
+    "bytes": 3815,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\planning.ts",
+    "sha256": "d043a2bd4bea6c09a467b9886812ffff2ae3250bae237db28e951277cdbc2cba",
+    "bytes": 4122,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\plans.ts",
+    "sha256": "99d912ce015e60f0ab681a0c54c59f1be8b169a324f5ae3122e353c9cca76ac5",
+    "bytes": 3659,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\resources.ts",
+    "sha256": "49cae59ebd8cbd8d99f41e0f8449529a9d77045ebeaf405c3fe3b93747cfa409",
+    "bytes": 26764,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\snapshots.ts",
+    "sha256": "067925919559fa1e0149bd72df8e4ed287e6bc0321eba8359d9b5a97fd27a56c",
+    "bytes": 1919,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\splits.ts",
+    "sha256": "9cd9c0605a8480e5d58e42d0641f7a609ee0eb7f904dbd7e8dbce7f35cb47f7c",
+    "bytes": 6123,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\statementImport.ts",
+    "sha256": "7490d68e73332aa3b35d068ecbc3b10c03bbf8cc904462a8cfd55cc7d8139f33",
+    "bytes": 5524,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\subscription.ts",
+    "sha256": "08568841e180e13cd29004f75f1e82f861bbbb985bf56d654c7812cc3133378f",
+    "bytes": 3452,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\subscriptions.ts",
+    "sha256": "299ff1a8a0ae97b6c8bd4e1d47e101c0850061be4fca4fe7ca69cba56a702573",
+    "bytes": 14587,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\trading.ts",
+    "sha256": "ab629ebfccf79a977828575af66a7d3634622e0d3a813f19f19cae0721864178",
+    "bytes": 4201,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\transfers.ts",
+    "sha256": "1214298de79cf89f3f38d33846a0bcc3dcb0890acf612cad34c654ef777d6e9c",
+    "bytes": 3275,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\users.ts",
+    "sha256": "252a4527a5cc51a650c45d2b8246dcedde524cc63f12aaf8b8fdb3e2414068d3",
+    "bytes": 12733,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\vault.ts",
+    "sha256": "5e09dfd453a40e622c1ef48541c464c3b352c78f06c5dceb52fbedc0e6a49133",
+    "bytes": 3175,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\services\\webauthn.ts",
+    "sha256": "d5dace3969588143138223ff0d58985a8a0b630b71ec0951049b82dac0280d2f",
+    "bytes": 6080,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "server\\types\\express.d.ts",
+    "sha256": "138d71c96702d94825741bd072a8f13497c1e9e1904106875943a8b33cc2bf0d",
+    "bytes": 155,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\ForgotPasswordPage.tsx",
+    "sha256": "2e142cf86e5137dd658df3bfa09583d9d5e2b8321ee50f0f703dc67aa75203ef",
+    "bytes": 11989,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\LoginPage.tsx",
+    "sha256": "65df56dbf4a527230f503cd2bfe8237a408e9291ff62bacdfc20ac065db5e38b",
+    "bytes": 6764,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\ResetPasswordPage.tsx",
+    "sha256": "f90034126a966681c498fbc46bd4d15d7ff657ffd4f5503f555a663f031aa668",
+    "bytes": 9137,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\SignupPage.tsx",
+    "sha256": "ffe5fa0cd9247ad7c4ab37475096c0528ceba6f2c0c03a4c9fdeb075fa911fd5",
+    "bytes": 6941,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "api\\[...path].ts",
+    "sha256": "582f4d086963822e615e1ee56987902c46bd45c01020cad3b73cfdf8cd2f5d3d",
+    "bytes": 148,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "prisma.config.ts",
+    "sha256": "69828a568f118b3ed9a4809b9564ba8513ca656e9f5be143150c0f1652eef5d4",
+    "bytes": 234,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\NotificationCenter.tsx",
+    "sha256": "4f82ea347a7c856046025b9a17af84d7e40df3394f025156366798dcf13a213a",
+    "bytes": 8434,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\lib\\aiService.ts",
+    "sha256": "51fd87c3edc853d286ebb9deeebfa6e51696ff448adae44feb6c057fa8ae883c",
+    "bytes": 13804,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\services\\aiService.ts",
+    "sha256": "c625a00fe510bd87addc39c67fecb04e6f3b9dd6e113b6d3e19ccbc6c15a95b9",
+    "bytes": 4475,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\services\\api.ts",
+    "sha256": "b08cbe114de0b00444eb84b289f31661f8c609164d417e44188f08dc9ca76ccf",
+    "bytes": 22645,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\services\\currencyService.ts",
+    "sha256": "0fd8947ab4509c89b886392f7e3152ef4fee860e14ccfa83e5f2486608c39916",
+    "bytes": 1927,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\services\\hitl.ts",
+    "sha256": "3522dcf74fac0fba0550a985f175e5803e94b7feb484191ed24d69bae474e8c6",
+    "bytes": 1735,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\services\\investmentService.ts",
+    "sha256": "0e824686e9373ea4d6f53c15ee38601ba6f418a2bb6a6c178b4c86a0aa3a6833",
+    "bytes": 4334,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\services\\mcpClient.ts",
+    "sha256": "9505e9fb6e0a401444dc5ed6d500f06cdc4851bff6f83f862e6877ecf3b45068",
+    "bytes": 4734,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\services\\phase2Service.ts",
+    "sha256": "9ce88b84b603d721dfec23f9ac1d9b8692a7ac75ba67cfcd039919fdb686dbf5",
+    "bytes": 2254,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\services\\phase4Service.ts",
+    "sha256": "a57cf97fe4169eead4ef274ec207185407a5c30c0f45139f5e0738da25cd8a75",
+    "bytes": 1151,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\store\\financeSlice.ts",
+    "sha256": "65f9fa19773897a3914ae024211de06806fc0f7224e903df39ac684cf05c1456",
+    "bytes": 5660,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\store\\index.ts",
+    "sha256": "e3cdbe68bd222fca57ad857d6a4b568a4e9f0b22b9edb0d0bac743acd069db5a",
+    "bytes": 507,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "playwright.config.ts",
+    "sha256": "b3cf837d9f1d3a2699d215c9dbc0c0e8f6217dcb8c4066caa53937268a8bbe13",
+    "bytes": 1672,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "scripts\\check-env-unique-keys.mjs",
+    "sha256": "5b4fa69efe7c4001fd5a0389ff741a9b86809e09de79ffe7c9cc237f5e35b28d",
+    "bytes": 2234,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "shared\\money.ts",
+    "sha256": "705a88be6b86823d38492a81410105480c9154c57b662147080bd084e0d41245",
+    "bytes": 3308,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\App.tsx",
+    "sha256": "bc19207a0f15d4c116f914abb0692a5e2567fc3fcf08235731cc6db665dfee56",
+    "bytes": 27567,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\AIInsightCard.tsx",
+    "sha256": "469fa96c11c39ab832fbb3af7e410161cf5d9e9cfae2aef44b2a155617689b67",
+    "bytes": 4267,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\AIInsightsPage.tsx",
+    "sha256": "e6689f2f565bbcaf632b79176b3632ad07275a76286c57640b3e45fb5c66e74b",
+    "bytes": 24345,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\AIOracle.tsx",
+    "sha256": "d4afdf2e79a6f19ef46954e3d0cbfd0689b1b7bd2a63d379f2d4542cef78fa33",
+    "bytes": 26928,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\AddInvestmentModal.tsx",
+    "sha256": "07b5e0c0908061f33408f047217d9f8af7fc8e80f7f2e16a4087576d79c9bd84",
+    "bytes": 16271,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\ApprovalsPage.tsx",
+    "sha256": "f5de2d372e54661a7240a3d3f472581df281394fb603365bc84099b29609e09b",
+    "bytes": 25380,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\AuditLogPage.tsx",
+    "sha256": "c07a81d32d2c58d679011ecd67dd52bbc9c4d3a7838ee106daa3a0509f4f74fc",
+    "bytes": 18236,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\BankAccountsPage.tsx",
+    "sha256": "0bb6f48a60123a8ca8aebec2e82b26c249acba2c77279c61957c19e9fc66c8f0",
+    "bytes": 13779,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\BudgetsPage.tsx",
+    "sha256": "4a2c6348e77e318ec09ac16e9218b2edea67bb5b1d9196c055e5688e15057aa3",
+    "bytes": 14102,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\CarbonFootprintPage.tsx",
+    "sha256": "7851403e0dde064a67bb01ee8248145e181f9988fd152ef6f4e1fb64761f31f3",
+    "bytes": 11360,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\CashFlowForecast.tsx",
+    "sha256": "1b74708b0f201e4b3bf5e2ce8c1669e88da7ad6d830c9524d75335ff0381680e",
+    "bytes": 6613,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\CategoriesPage.tsx",
+    "sha256": "5e88afc46449e6dd2566ed8f75320252662c5aceb4bc40a233e7053eb1da323a",
+    "bytes": 14447,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\CommandPalette.tsx",
+    "sha256": "8f2def6cf01204c1c073c75f58ae3adef85e7645ada45fa52ee29e0511c7aff2",
+    "bytes": 11050,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\Dashboard.tsx",
+    "sha256": "91fa5312584ec6493ddd8f80b3ba8ecf6a7d14ae4ca744e6f593faa895067fab",
+    "bytes": 25256,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\DeleteModal.tsx",
+    "sha256": "57bab6ea7ab6f21fdb7db8f7a6efacac55ca9cf3862ae64d0b7fb88477e5c8ee",
+    "bytes": 5563,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\DemoModeBanner.tsx",
+    "sha256": "b5c1792ec27dd5a974466dc91a3d64f95b47d6154f39791fbf1d95c91dbca72f",
+    "bytes": 1169,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\EnterpriseModulesPanel.tsx",
+    "sha256": "221b461a9352cacb1f7f2faecc47eafde5cd7c814a70b6b696107aef522f769e",
+    "bytes": 3290,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\ErrorBoundary.tsx",
+    "sha256": "5673bffc710e3855076d2202ab376807dbc39b34964ad11957b9b23a6ba3492c",
+    "bytes": 1883,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\FamilyPage.tsx",
+    "sha256": "4acfc5bcf5825fa2ae052db1b4b9d7ef35b4971ad4f77ef8c3f260372bdd8d9f",
+    "bytes": 28415,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\ForecastingPage.tsx",
+    "sha256": "56b12091fa0d5ccf32f3d51a8859cb1589659d971083b5781abd5418ce183d33",
+    "bytes": 17178,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\HealthScorePage.tsx",
+    "sha256": "ba0eea4c8f44d10beb53e699d34f8453f55b8468059e2f2cc5003c10401d7837",
+    "bytes": 9421,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\HealthScoreVitals.tsx",
+    "sha256": "3ea5929317cb7929721f98a30ed445f45acd1bda7633bdf5a090e96656a50eac",
+    "bytes": 5821,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\IncomeAnalyticsPage.tsx",
+    "sha256": "7dffe36c19d68903a067dfd958f41b5f0b007e34e8be99ec0193ee21c7b35195",
+    "bytes": 29369,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\InfoPage.tsx",
+    "sha256": "eb370256513c54566bcf0a4462ae01d2608b9892002b624644726ce427612c64",
+    "bytes": 6493,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\InvestmentPage.tsx",
+    "sha256": "1c6b42a80d75ce50e991c765df6efca82dea9bf7da0967e94f0e92377c4d13cd",
+    "bytes": 11707,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\LandingPage.tsx",
+    "sha256": "9d79f7f1ccf82f2fa8f2914528733b6cf9bc7e91ce6469d02397179a315d7436",
+    "bytes": 1956,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\LoansPage.tsx",
+    "sha256": "a6134716ea586a16275f1c135c8ad8271311da7001de65caefbda88facfce145",
+    "bytes": 17700,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\ModuleAPanel.tsx",
+    "sha256": "ea4a186c24edd1f0803ddaeae298384375fde8f70782356023e14a185a708e4d",
+    "bytes": 2606,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\MonthlyReview.tsx",
+    "sha256": "882ca80f5605a35ad4c8675ff6da62a1a147044320b114d667efe35d3cc4b77a",
+    "bytes": 19385,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\NetWorthHero.tsx",
+    "sha256": "7dcb36dd1c2346d5a81767400e9f7d30f380a3699b6533f0dc9c8b68ce972d12",
+    "bytes": 7885,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\NetWorthPage.tsx",
+    "sha256": "0d955d9e5665c3b4c04306c09c2792ceec9afa59afae077fce61d6aed239b893",
+    "bytes": 12836,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\PageStates.tsx",
+    "sha256": "347ac3ed97c96a3544fddbf69f75f4abb48d6ac3823b1527dcd3a2738b39fde1",
+    "bytes": 3508,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\RecentTransactions.tsx",
+    "sha256": "4ef99a1a2f8e481833bfd89a929504dee87f6966850099346bb75607862b9640",
+    "bytes": 3909,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\RecurringPage.tsx",
+    "sha256": "372c6074d25d4bdc2179bfe82ff18ec9ef90c298bdb1681002c7f7d37c01c3ef",
+    "bytes": 11579,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\ReportBuilderPage.tsx",
+    "sha256": "2f3ce2c13b4e540913174d0939138598d326f153dff0204c50aa5a919a93cb38",
+    "bytes": 22338,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\SavingsGoals.tsx",
+    "sha256": "90978f49136e2aae84a6cc782d78dd037e2f6ad03547150cc70d95b3346514fa",
+    "bytes": 3838,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\SavingsPage.tsx",
+    "sha256": "bb0576dc86f6ae09f4982b257eec3fb19bd54483703efc4ca47a34c357e47e7f",
+    "bytes": 19102,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\SettingsPage.tsx",
+    "sha256": "adc1fb187fb78fe486b0f3f9f4bcd078ad04414fae12d285d2d46c0e833be2dd",
+    "bytes": 15722,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\Sidebar.tsx",
+    "sha256": "89ff63e7eac7e520ca6e76adf21ac9b7c49475d7780eab1d2d70e561c23c8870",
+    "bytes": 9785,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\SmartAdd.tsx",
+    "sha256": "db9364507142f60d41fb7f9ea40bc2765bcb381862a1d45f10ab6bd69d46c9d5",
+    "bytes": 23307,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\SmartAddModal.tsx",
+    "sha256": "1f96d11f4ba7deb821507aa22e4de74892be92b357841186157b82979207c608",
+    "bytes": 59310,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\SpendingPulse.tsx",
+    "sha256": "57106a44487878fe38506198bcf0daf2dd4d77beacbff4378ca6e7a9b0a7c257",
+    "bytes": 5729,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\SpendingTrends.tsx",
+    "sha256": "028c07544b86b63ca3663744d66edf8e162617ec8375a51c240adffe54e067a7",
+    "bytes": 9658,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\SubscriptionsModulePanel.tsx",
+    "sha256": "fc893662bca9fe6c9875bf901721ba43d906afd8953c67697b26bf3c2648a87a",
+    "bytes": 3155,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\TaxEnginePage.tsx",
+    "sha256": "358ca1ab6b6f6987c1a35dd8ccd0174922e3573590d1b72c4416e1211bf9d303",
+    "bytes": 21799,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\TiltCard.tsx",
+    "sha256": "2f57abc2b7f417149b51706e1ad369b67fd00a8314377d6e7f8273dd285e96b3",
+    "bytes": 1783,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\Toast.tsx",
+    "sha256": "a5135c530093b5fdcfd937fb89f838fceafe881d518ab1ad7912cd86b81692fd",
+    "bytes": 3491,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\TopBar.tsx",
+    "sha256": "b5c1f6aa225dd84190f8e37a47bdf23a99aa254aeadd1077a765b4cac4f1a53a",
+    "bytes": 7045,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\TradingModulePanel.tsx",
+    "sha256": "76f48d4a9f67d16f710880b7955fd3bb374dc637c320490d0c4bb9edb3dbf0f1",
+    "bytes": 2564,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\components\\TransactionsPage.tsx",
+    "sha256": "2f435ca3d99263269d1ceb1568c315e153c30e32a22c62ceb58c0c247404d175",
+    "bytes": 19418,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\constants\\currencies.ts",
+    "sha256": "fbd1a779556820501530fc116609302d4d5e9a37885d20b6d5521189649b0c0b",
+    "bytes": 575,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\constants\\index.ts",
+    "sha256": "9b156f8f1a3922f9924738b500bca37b2f26e6eb33bde8765a242161671f6f63",
+    "bytes": 899,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\context\\FinanceContext.tsx",
+    "sha256": "14f415b9d12f76771a4435371ce9ebc5b696dd7ec07ec2f22d2563c5124445b0",
+    "bytes": 82311,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\lib\\demoAccounts.ts",
+    "sha256": "b1612ee525b4ea0491325529cdf0127b29ac0615640da637ef7de2fa0d6f86f8",
+    "bytes": 1193,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\lib\\exportCsv.ts",
+    "sha256": "f7637fe4626b910e2ada54dcbab06306e3cfcee6b68f7f4df4b9cf3db5d67f12",
+    "bytes": 2733,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\lib\\financeHelpers.ts",
+    "sha256": "653f744598c28e92a0ae1886bfbbd59e6bd475db806b5f48b0cae217263e22f9",
+    "bytes": 3924,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\lib\\money.node-test.ts",
+    "sha256": "2b29a97fce1429fe73aaa5a3ba7b85c57289444c68a1ca61e01fe86407c2a4ce",
+    "bytes": 1716,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\lib\\money.ts",
+    "sha256": "4195854a5ff0ebbc98e5ce65b90f3f5c55136a456f51b1981a7ecfa4d69ab147",
+    "bytes": 4119,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\lib\\speechRecognition.ts",
+    "sha256": "aab19ec38f9657422f61dc09e5de038e4d628b230f4e8d163a0cb0812a2d6ecd",
+    "bytes": 2270,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\lib\\transactionParser.ts",
+    "sha256": "a99b38e823bd306fc2f65c2e2b2b22a9284bb4941047e82139b727a2a6c2d672",
+    "bytes": 27995,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\lib\\utils.ts",
+    "sha256": "6eefc41148452faeb1fed7f024d8b4f85760c52ab5fc17e344c5938e7af35fb7",
+    "bytes": 4198,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\main.tsx",
+    "sha256": "59b301af0272601aca02759bd9931ddbc685e843641880c15092350eccd837ab",
+    "bytes": 573,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\speech-recognition.d.ts",
+    "sha256": "ba1ac3d0fda2cf2a10475474b68af07f581859ea56a5cd29b53433664ab710ba",
+    "bytes": 1396,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\types.ts",
+    "sha256": "8387557955bccdc566a53f1bc5e5a40384876c244caa8cf0bd099b1895125e73",
+    "bytes": 6907,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "src\\vite-env.d.ts",
+    "sha256": "00ffd27a93bbef481596cd2f9f8f0ab30707aad0b6d0b884501efd64a9f75f43",
+    "bytes": 89,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "vite.config.ts",
+    "sha256": "61aeda7b4afcead69e1b4e1cf74bc5987e23bf9595cdc5c0c0c0ea258ff9c01f",
+    "bytes": 1882,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "scripts\\build-plan-pdf.ts",
+    "sha256": "2b0e53bdd3eb1638deecfd1242048b637cf3c62a5625b0c8e4643e8d39d2e16a",
+    "bytes": 11988,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "scripts\\install-git-hooks.mjs",
+    "sha256": "c0f105991e3360e1850ff13d380b03efa977761be06456fabadac44ba8e3226c",
+    "bytes": 1037,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "scripts\\run-gitleaks-if-present.mjs",
+    "sha256": "eb167a76478e361fe1917c42cf42b249ca4c8850b580a13dfcde5a2805006fa0",
+    "bytes": 568,
+    "status": "pending-behavioral-review"
+  },
+  {
+    "path": "scripts\\secrets-git-guard.mjs",
+    "sha256": "f3e11e36e3ef401c43a28e32f655f0b40d043ec7e89dbb87d4c998176c5f0091",
+    "bytes": 1588,
+    "status": "pending-behavioral-review"
+  }
+]

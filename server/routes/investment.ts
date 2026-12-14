@@ -176,31 +176,51 @@ router.post("/pledges", asyncHandler(async (req, res) => {
 }));
 
 router.post("/analytics/xirr", asyncHandler(async (req, res) => {
-  const cashflows = Array.isArray(req.body?.cashflows)
+  const user = requireUser(req);
+  const cashflows: Array<{ date: Date; amount: number }> = Array.isArray(req.body?.cashflows)
     ? req.body.cashflows.map((c: { date: string; amount: number }) => ({
         date: new Date(c.date),
         amount: Number(c.amount),
       }))
     : [];
-  res.json({ xirrPct: invModule.computeXirr(cashflows) });
+  const xirrPct = invModule.computeXirr(cashflows);
+  const calculationRunId = await invModule.recordAnalyticsRun(user.uid, "xirr", "xirr_newton_raphson_v1", {
+    cashflows: cashflows.map((row) => ({ date: row.date.toISOString(), amount: row.amount })),
+    xirrPct,
+  });
+  res.json({ xirrPct, calculationRunId });
 }));
 
 router.post("/analytics/overlap", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const a = Array.isArray(req.body?.holdingsA) ? req.body.holdingsA : [];
   const b = Array.isArray(req.body?.holdingsB) ? req.body.holdingsB : [];
-  res.json({ overlapPct: invModule.computeMfOverlap(a, b) });
+  const overlapPct = invModule.computeMfOverlap(a, b);
+  const calculationRunId = await invModule.recordAnalyticsRun(user.uid, "mf_overlap", "mf_overlap_jaccard_v1", {
+    holdingsA: a,
+    holdingsB: b,
+    overlapPct,
+  });
+  res.json({ overlapPct, calculationRunId });
 }));
 
 router.post("/analytics/sip-stepup", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const { monthlySip, annualStepUpPct, annualReturnPct, years } = req.body || {};
-  res.json({
-    projectedCorpus: invModule.computeSipStepUp(
-      String(monthlySip || "0"),
-      String(annualStepUpPct || "0"),
-      String(annualReturnPct || "0"),
-      Number(years || 1),
-    ),
+  const projectedCorpus = invModule.computeSipStepUp(
+    String(monthlySip || "0"),
+    String(annualStepUpPct || "0"),
+    String(annualReturnPct || "0"),
+    Number(years || 1),
+  );
+  const calculationRunId = await invModule.recordAnalyticsRun(user.uid, "sip_stepup", "sip_stepup_v1", {
+    monthlySip: String(monthlySip || "0"),
+    annualStepUpPct: String(annualStepUpPct || "0"),
+    annualReturnPct: String(annualReturnPct || "0"),
+    years: Number(years || 1),
+    projectedCorpus,
   });
+  res.json({ projectedCorpus, calculationRunId });
 }));
 
 export const investmentRouter = router;

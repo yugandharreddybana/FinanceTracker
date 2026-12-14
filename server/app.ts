@@ -8,6 +8,7 @@ import { aiQuotaMiddleware } from "./middleware/aiQuota.js";
 import { authMiddleware } from "./middleware/auth.js";
 import { authRouter } from "./routes/auth.js";
 import { financeRouter } from "./routes/finance.js";
+import { vaultRouter } from "./routes/vault.js";
 import { billingRouter, handleStripeWebhook } from "./routes/billing.js";
 import { investmentRouter } from "./routes/investment.js";
 import { subscriptionRouter } from "./routes/subscription.js";
@@ -70,6 +71,7 @@ export function createApp(): express.Express {
   });
 
   app.use("/api/auth", authRouter);
+  app.use("/api/vault", vaultRouter);
   app.use("/api/finance", financeRouter);
   app.use("/api/ai", authMiddleware, (req, res, next) => {
     if (req.method === "GET" || req.method === "OPTIONS") {

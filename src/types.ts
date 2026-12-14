@@ -302,3 +302,8 @@ export type HitlEditPayload = {
 export type HitlRejectPayload = {
   reason?: string;
 };
+
+export type TradePlanCreateResponse = {
+  plan: { id: string; status: string; symbol: string; product: string };
+  charges: { total: string; brokerage: string; taxes: string };
+};

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { apiFetch } from "../services/apiClient";
+import { apiFetch } from "../services/api";
+import type { TradePlanCreateResponse } from "../types";
 
 export function TradingModulePanel() {
   const [symbol, setSymbol] = useState("RELIANCE");
@@ -14,7 +15,7 @@ export function TradingModulePanel() {
     setErrorMsg("");
     setStatusMsg("");
     try {
-      const res = await apiFetch("/api/finance/trades", {
+      const res = await apiFetch<TradePlanCreateResponse>("/api/finance/trades", {
         method: "POST",
         body: JSON.stringify({
           symbol,

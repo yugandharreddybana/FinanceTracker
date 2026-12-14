@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { Decimal, money } from "../../shared/money.js";
 import { HttpError } from "../lib/http.js";
 import { db } from "../lib/prisma.js";
@@ -106,30 +107,69 @@ export async function importStatementCsv(
   const reconciliation = reconcileBalances(input.openingBalance, input.closingBalance, rows);
   const importId = crypto.randomUUID();
 
-  if (!reconciliation.balanced) {
-    const approvalId = crypto.randomUUID();
-    await db().$transaction([
-      db().hitlActionQueue.create({
+  const ambiguousRowIndexes: number[] = [];
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    const existingTransaction = await db().transaction.findFirst({
+      where: {
+        userId,
+        account: input.accountId,
+        merchant: row.merchant,
+        amount: new Prisma.Decimal(row.amount),
+        transactionDate: new Date(row.transactionDate),
+      },
+    });
+    if (existingTransaction) ambiguousRowIndexes.push(index);
+  }
+
+  if (!reconciliation.balanced || ambiguousRowIndexes.length > 0) {
+    const approvalId = `hitl_${crypto.randomBytes(16).toString("hex")}`;
+    const diffJson = !reconciliation.balanced
+      ? {
+          expectedClosing: reconciliation.expectedClosing,
+          closingBalance: input.closingBalance,
+        }
+      : { ambiguousRowIndexes };
+
+    await db().$transaction(async (tx) => {
+      await tx.hitlActionQueue.create({
         data: {
           id: approvalId,
           userId,
-          checkpoint: "STATEMENT_RECONCILIATION",
+          checkpoint: "DOCUMENT_INGESTION",
           riskTier: 2,
-          status: "PROPOSED",
+          status: "PENDING",
           title: `Reconcile ${input.filename}`,
-          diffJson: {},
+          diffJson: diffJson as Prisma.InputJsonValue,
           proposalJson: {
+            kind: "STATEMENT_RECONCILIATION",
             importId,
             accountId: input.accountId,
             filename: input.filename,
             rowCount: rows.length,
             expectedClosing: reconciliation.expectedClosing,
             closingBalance: input.closingBalance,
-            rows: rows as unknown as import("@prisma/client").Prisma.InputJsonValue,
+            ambiguousRowIndexes,
+            rows: rows as unknown as Prisma.InputJsonValue,
           },
         },
-      }),
-      db().statementImport.create({
+      });
+      await tx.hitlAuditLog.create({
+        data: {
+          id: `log-${crypto.randomBytes(16).toString("hex")}`,
+          actionId: approvalId,
+          event: "PROPOSED",
+          actorId: userId,
+          payload: {
+            action: "create",
+            checkpoint: "DOCUMENT_INGESTION",
+            riskTier: 2,
+            title: `Reconcile ${input.filename}`,
+            source: "STATEMENT_RECONCILIATION",
+          } as Prisma.InputJsonValue,
+        },
+      });
+      await tx.statementImport.create({
         data: {
           id: importId,
           userId,
@@ -140,28 +180,30 @@ export async function importStatementCsv(
           status: "NEEDS_REVIEW",
           approvalId,
         },
-      }),
-    ]);
-    return { status: "NEEDS_REVIEW" as const, importId, approvalId, rowCount: rows.length };
-  }
-
-  for (const row of rows) {
-    await ledger.createTransaction(userId, {
-      ...row,
-      account: input.accountId,
+      });
     });
+    return {
+      status: "NEEDS_REVIEW" as const,
+      importId,
+      approvalId,
+      rowCount: rows.length,
+      ambiguousRowIndexes,
+    };
   }
 
-  await db().statementImport.create({
-    data: {
-      id: importId,
-      userId,
-      accountId: input.accountId,
-      sha256,
-      filename: input.filename,
-      rowCount: rows.length,
-      status: "COMMITTED",
-    },
+  await db().$transaction(async (tx) => {
+    await ledger.postStatementRowsTx(tx, userId, importId, input.accountId, rows);
+    await tx.statementImport.create({
+      data: {
+        id: importId,
+        userId,
+        accountId: input.accountId,
+        sha256,
+        filename: input.filename,
+        rowCount: rows.length,
+        status: "COMMITTED",
+      },
+    });
   });
 
   return { status: "COMMITTED" as const, importId, rowCount: rows.length };

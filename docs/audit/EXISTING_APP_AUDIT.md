@@ -168,7 +168,6 @@ Flyway history: `V1__baseline.sql`, `V2__audit_idempotency_budget_period.sql`, `
 | `bank_accounts` | `balance`, `credit_limit`, `min_payment` `NUMERIC(15,2)`, `apr` `NUMERIC(5,2)`, optimistic `version`, one primary account index | `REFACTOR_UPGRADE` | Widen precision in place. Deposit accounts stay. Credit rows gain a Phase 3 card vault. Do not drop the table |
 | `budgets` | limits and `spent` `NUMERIC(15,2)`, period columns, unique `(user_id, lower(category), period_start)` where not deleted | `REFACTOR_UPGRADE` | Precision plus derived `spent` from the journal. Category uniqueness stays |
 | `family_accounts` | JSONB members | `KEEP_AS_IS` | Out of the money kernel |
-| `family_invitations` | Token, expiry, FK to family | `KEEP_AS_IS` | |
 | `income_sources` | `amount` `NUMERIC(15,2)`, date columns | `REFACTOR_UPGRADE` | Precision now. Payslip lines are a new child table in Phase 2 |
 | `investments` | `quantity` `NUMERIC(15,8)`, prices `NUMERIC(15,2)`, symbol index | `REPLACE_WITH_MIGRATION` | Position row stays as a projection. Cost basis moves to FIFO lots in Phase 5. Quantity scale 8 to 6 is not automatically lossless |
 | `loans` | amounts `NUMERIC(15,2)`, `interest_rate` `NUMERIC(5,2)`, `payments` JSONB, soft delete | `REFACTOR_UPGRADE` | Precision and a real amortization schedule. JSON payment blobs are rewritten, not discarded |

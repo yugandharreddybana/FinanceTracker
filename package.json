@@ -16,6 +16,7 @@
     "test": "node --import tsx --test shared/money.test.ts server/test/*.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
+    "db:backfill-journal": "tsx scripts/backfill-journal.ts",
     "docs:pdf": "tsx scripts/build-plan-pdf.ts",
     "secrets:guard": "node scripts/secrets-git-guard.mjs",
     "secrets:scan": "node scripts/run-gitleaks-if-present.mjs",

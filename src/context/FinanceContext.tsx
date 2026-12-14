@@ -58,7 +58,6 @@ interface FinanceContextType {
   refreshData: () => Promise<void>;
   spendingDataByCurrency: Record<string, { name: string; value: string; color: string }[]>;
   createFamily: (name: string) => void;
-  joinFamily: (familyId: string) => void;
   deleteFamily: () => void;
   addFamilyMember: (name: string, role: string) => void;
   removeFamilyMember: (uid: string) => void;
@@ -685,6 +684,9 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       email: sessionUser?.email || email,
     }));
     setIsLoggedIn(true);
+    if (response?.verificationEmailSent === false) {
+      dispatchToastError('Account created, but we could not send the verification email. Please contact support.');
+    }
     return true;
   }, [setUserProfile]);
 
@@ -799,18 +801,6 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       dispatchToastError(error);
     }
   }, [userProfile.name, addLog, setFamilyAccount, setUserProfile]);
-
-  const joinFamily = useCallback(async (familyId: string) => {
-    try {
-      const family = await familyApi.getFamily(familyId);
-      setFamilyAccount(family);
-      setUserProfile(prev => ({ ...prev, familyId }));
-      addLog('JOIN', `Joined family ${familyId}`, 'Family', familyId);
-    } catch (error) {
-      console.error('Failed to join family:', error);
-      dispatchToastError(error);
-    }
-  }, [addLog, setFamilyAccount, setUserProfile]);
 
   const deleteFamily = useCallback(async () => {
     if (familyAccount) {
@@ -1937,7 +1927,6 @@ const FinanceProviderInner: React.FC<{ children: React.ReactNode }> = ({ childre
       updateInvestment,
       deleteInvestment,
       createFamily,
-      joinFamily,
       deleteFamily,
       addFamilyMember,
       removeFamilyMember,

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import crypto from "node:crypto";
+import type { NextFunction, Request, Response } from "express";
 import { normalizeCurrencyCode, normalizeProcessInputItems } from "../lib/smartAddNormalize.js";
 import { sendMail } from "../services/mail.js";
 
@@ -82,6 +83,24 @@ test("sendMail posts to SendGrid when configured (mocked fetch)", async () => {
   }
 });
 
+test("sendMail reports transport failures without throwing", async () => {
+  const prevKey = process.env.SENDGRID_API_KEY;
+  const prevFrom = process.env.EMAIL_FROM;
+  const prevFetch = globalThis.fetch;
+  process.env.SENDGRID_API_KEY = "SG.test-key";
+  process.env.EMAIL_FROM = "noreply@yugifinance.com";
+  globalThis.fetch = (async () => { throw new Error("network unavailable"); }) as typeof fetch;
+  try {
+    assert.equal(await sendMail("user@example.com", "Verify", "Link"), false);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevKey !== undefined) process.env.SENDGRID_API_KEY = prevKey;
+    else delete process.env.SENDGRID_API_KEY;
+    if (prevFrom !== undefined) process.env.EMAIL_FROM = prevFrom;
+    else delete process.env.EMAIL_FROM;
+  }
+});
+
 test("Stripe webhook signature verification rejects tampered payload", async () => {
   const { default: Stripe } = await import("stripe");
   const stripe = new Stripe("sk_test_dummy");
@@ -101,14 +120,28 @@ test("Development RELIANCE quote fixture and production 503 check", async () => 
   const cookieParser = (await import("cookie-parser")).default;
   const { investmentRouter } = await import("../routes/investment.js");
   const { createAccessToken } = await import("../lib/jwt.js");
+  const { db, disconnectDb } = await import("../lib/prisma.js");
+  const userId = crypto.randomUUID();
+  await db().appUser.create({
+    data: {
+      id: userId,
+      email: `quote-${userId}@example.com`,
+      displayName: "Quote Test",
+      emailVerified: true,
+      tokenVersion: 0,
+    },
+  });
   const app = express();
   app.use(cookieParser());
   app.use("/api/investment", investmentRouter);
+  app.use((err: { status?: number; message?: string }, _req: Request, res: Response, _next: NextFunction) => {
+    res.status(err.status ?? 500).json({ error: err.message ?? "Server Error" });
+  });
   const server = app.listen(0);
   const addr = server.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
   const token = createAccessToken({
-    uid: crypto.randomUUID(),
+    uid: userId,
     email: "test@example.com",
     name: "Test",
     tokenVersion: 0,
@@ -141,5 +174,7 @@ test("Development RELIANCE quote fixture and production 503 check", async () => 
     if (prevKey !== undefined) process.env.ALPHA_VANTAGE_API_KEY = prevKey;
     server.close();
     server.closeAllConnections?.();
+    await db().appUser.deleteMany({ where: { id: userId } });
+    await disconnectDb();
   }
 });

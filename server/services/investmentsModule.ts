@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { Decimal, money } from "../../shared/money.js";
 import { HttpError } from "../lib/http.js";
 import { db } from "../lib/prisma.js";
@@ -105,6 +106,28 @@ export async function disposeTaxLots(
     where: { userId, symbol, status: "OPEN" },
     orderBy: { acquiredAt: "asc" },
   });
+  const [activePledges, pendingSettlements] = await Promise.all([
+    db().pledge.findMany({ where: { userId, symbol, status: "ACTIVE" } }),
+    db().settlementInstruction.findMany({ where: { userId, symbol, status: "PENDING_SETTLEMENT" } }),
+  ]);
+  const totalOpen = openLots.reduce(
+    (sum, lot) => sum.add(new Decimal(lot.openQuantity.toString())),
+    new Decimal(0),
+  );
+  const pledged = activePledges.reduce(
+    (sum, pledge) => sum.add(new Decimal(pledge.quantity.toString())),
+    new Decimal(0),
+  );
+  const pending = pendingSettlements.reduce(
+    (sum, instruction) => sum.add(new Decimal(instruction.quantity.toString())),
+    new Decimal(0),
+  );
+  validateSellableQuantity(
+    totalOpen.toFixed(6),
+    pending.toFixed(6),
+    pledged.toFixed(6),
+    input.quantity,
+  );
   const allocations = allocateFifoDisposal(
     openLots.map((l) => ({
       id: l.id,
@@ -379,6 +402,24 @@ export async function listPledges(userId: string, symbol?: string) {
     where: { userId, status: "ACTIVE", ...(symbol ? { symbol: symbol.toUpperCase() } : {}) },
     orderBy: { createdAt: "desc" },
   });
+}
+
+export async function recordAnalyticsRun(
+  userId: string,
+  domain: string,
+  formulaVersion: string,
+  resultJson: Record<string, unknown>,
+): Promise<string> {
+  const id = `calc_${domain}_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+  await db().calculationRun.create({
+    data: {
+      id,
+      domain,
+      formulaVersion,
+      resultJson: { userId, formulaVersion, ...resultJson } as Prisma.InputJsonValue,
+    },
+  });
+  return id;
 }
 
 export function computeXirr(cashflows: Array<{ date: Date; amount: number }>): string {

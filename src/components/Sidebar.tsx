@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Receipt, CreditCard, PieChart, Target, TrendingUp,
   Settings, LogOut, Sparkles, CalendarClock, Briefcase, Wallet, Calculator,
   ChevronLeft, ChevronRight, X, HeartPulse, Leaf, Layers, FileText,
-  ShieldCheck, Users, LineChart, Tag, BarChart3,
+  ShieldCheck, Users, LineChart, Tag, BarChart3, ClipboardCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -41,7 +41,7 @@ const nav: NavItem[] = [
 
   { path: '/app/audit', icon: ShieldCheck, label: 'Audit Log', color: 'text-slate-400', section: 'Workspace' },
   { path: '/app/settings', icon: Settings, label: 'Settings', color: 'text-slate-400', section: 'Workspace' },
-  { path: '/app/approvals', icon: ShieldCheck, label: 'Approvals', color: 'text-purple-400', section: 'Workspace' },
+  { path: '/app/approvals', icon: ClipboardCheck, label: 'Approvals', color: 'text-purple-400', section: 'Workspace' },
 ];
 
 interface Props {

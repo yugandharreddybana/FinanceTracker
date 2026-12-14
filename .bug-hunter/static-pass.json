@@ -1,0 +1,1289 @@
+[
+  {
+    "path": "appServer.ts",
+    "lineCount": 59,
+    "signals": {
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "dist-server\\api\\[...path].js",
+    "lineCount": 6,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\appServer.js",
+    "lineCount": 53,
+    "signals": {
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "dist-server\\server\\app.js",
+    "lineCount": 98,
+    "signals": {
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "dist-server\\server\\jobs\\schedulers.js",
+    "lineCount": 150,
+    "signals": {
+      "setInterval": 1,
+      "fetch\\(": 1,
+      "updateMany": 1,
+      "catch \\{": 1,
+      "new Date\\(": 6
+    }
+  },
+  {
+    "path": "dist-server\\server\\lib\\cookies.js",
+    "lineCount": 27,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\server\\lib\\csrf.js",
+    "lineCount": 28,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\server\\lib\\dates.js",
+    "lineCount": 40,
+    "signals": {
+      "new Date\\(": 7
+    }
+  },
+  {
+    "path": "dist-server\\server\\lib\\http.js",
+    "lineCount": 29,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\server\\lib\\jwt.js",
+    "lineCount": 129,
+    "signals": {
+      "catch \\{": 2
+    }
+  },
+  {
+    "path": "dist-server\\server\\lib\\moneyInput.js",
+    "lineCount": 36,
+    "signals": {
+      "catch \\{": 1
+    }
+  },
+  {
+    "path": "dist-server\\server\\lib\\password.js",
+    "lineCount": 18,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\server\\lib\\prisma.js",
+    "lineCount": 14,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\server\\lib\\secretBox.js",
+    "lineCount": 27,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\server\\lib\\smartAddNormalize.js",
+    "lineCount": 267,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\server\\middleware\\aiQuota.js",
+    "lineCount": 20,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\server\\middleware\\auth.js",
+    "lineCount": 70,
+    "signals": {
+      "updateMany": 1,
+      "findUnique": 2
+    }
+  },
+  {
+    "path": "dist-server\\server\\middleware\\csrf.js",
+    "lineCount": 20,
+    "signals": {}
+  },
+  {
+    "path": "dist-server\\server\\routes\\ai.js",
+    "lineCount": 1208,
+    "signals": {
+      "req\\.body": 31,
+      "fetch\\(": 3,
+      "catch \\{": 4,
+      "new Date\\(": 3,
+      "Number\\(": 4
+    }
+  },
+  {
+    "path": "dist-server\\server\\routes\\auth.js",
+    "lineCount": 171,
+    "signals": {
+      "req\\.body": 15,
+      "findUnique": 1,
+      "updateMany": 1,
+      "req\\.params": 5
+    }
+  },
+  {
+    "path": "dist-server\\server\\routes\\billing.js",
+    "lineCount": 121,
+    "signals": {
+      "req\\.body": 3
+    }
+  },
+  {
+    "path": "dist-server\\server\\routes\\finance.js",
+    "lineCount": 244,
+    "signals": {
+      "req\\.body": 26,
+      "setInterval": 1,
+      "findUnique": 1,
+      "req\\.query": 2,
+      "req\\.params": 15
+    }
+  },
+  {
+    "path": "dist-server\\server\\routes\\investment.js",
+    "lineCount": 85,
+    "signals": {
+      "fetch\\(": 1,
+      "new Date\\(": 2,
+      "req\\.params": 1
+    }
+  },
+  {
+    "path": "dist-server\\server\\routes\\subscription.js",
+    "lineCount": 35,
+    "signals": {
+      "req\\.body": 7
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\audit.js",
+    "lineCount": 34,
+    "signals": {
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\family.js",
+    "lineCount": 94,
+    "signals": {
+      "findUnique": 1,
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\ledger.js",
+    "lineCount": 612,
+    "signals": {
+      "new Date\\(": 4,
+      "findUnique": 7,
+      "setTimeout": 1,
+      "findFirst": 13,
+      "\\$transaction": 5,
+      "updateMany": 1
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\loans.js",
+    "lineCount": 169,
+    "signals": {
+      "findUnique": 2,
+      "new Date\\(": 1,
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\mail.js",
+    "lineCount": 25,
+    "signals": {
+      "fetch\\(": 1
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\plans.js",
+    "lineCount": 104,
+    "signals": {
+      "findUnique": 1
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\resources.js",
+    "lineCount": 522,
+    "signals": {
+      "findUnique": 12,
+      "updateMany": 1,
+      "new Date\\(": 9,
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\subscription.js",
+    "lineCount": 83,
+    "signals": {
+      "findUnique": 3,
+      "updateMany": 1,
+      "new Date\\(": 4
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\users.js",
+    "lineCount": 279,
+    "signals": {
+      "new Date\\(": 7,
+      "findUnique": 6,
+      "deleteMany": 15,
+      "findFirst": 6,
+      "\\$transaction": 3,
+      "updateMany": 1
+    }
+  },
+  {
+    "path": "dist-server\\server\\services\\webauthn.js",
+    "lineCount": 133,
+    "signals": {
+      "findUnique": 3,
+      "findFirst": 3,
+      "deleteMany": 1,
+      "new Date\\(": 4,
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "dist-server\\shared\\money.js",
+    "lineCount": 87,
+    "signals": {
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "scripts\\live-spa-verify.mjs",
+    "lineCount": 111,
+    "signals": {
+      "fetch\\(": 6
+    }
+  },
+  {
+    "path": "server\\app.ts",
+    "lineCount": 109,
+    "signals": {
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "server\\jobs\\schedulers.ts",
+    "lineCount": 145,
+    "signals": {
+      "setInterval": 1,
+      "fetch\\(": 1,
+      "updateMany": 1,
+      "catch \\{": 1,
+      "new Date\\(": 6
+    }
+  },
+  {
+    "path": "server\\lib\\cookies.ts",
+    "lineCount": 34,
+    "signals": {}
+  },
+  {
+    "path": "server\\lib\\csrf.ts",
+    "lineCount": 27,
+    "signals": {}
+  },
+  {
+    "path": "server\\lib\\dates.ts",
+    "lineCount": 43,
+    "signals": {
+      "new Date\\(": 7
+    }
+  },
+  {
+    "path": "server\\lib\\http.ts",
+    "lineCount": 37,
+    "signals": {}
+  },
+  {
+    "path": "server\\lib\\jwt.ts",
+    "lineCount": 146,
+    "signals": {
+      "catch \\{": 2
+    }
+  },
+  {
+    "path": "server\\lib\\moneyInput.ts",
+    "lineCount": 36,
+    "signals": {
+      "catch \\{": 1
+    }
+  },
+  {
+    "path": "server\\lib\\password.ts",
+    "lineCount": 22,
+    "signals": {}
+  },
+  {
+    "path": "server\\lib\\prisma.ts",
+    "lineCount": 16,
+    "signals": {}
+  },
+  {
+    "path": "server\\lib\\secretBox.ts",
+    "lineCount": 26,
+    "signals": {}
+  },
+  {
+    "path": "server\\lib\\smartAddNormalize.ts",
+    "lineCount": 304,
+    "signals": {}
+  },
+  {
+    "path": "server\\middleware\\aiQuota.ts",
+    "lineCount": 21,
+    "signals": {}
+  },
+  {
+    "path": "server\\middleware\\auth.ts",
+    "lineCount": 120,
+    "signals": {
+      "findUnique": 2,
+      "findFirst": 1,
+      "\\$transaction": 1,
+      "deleteMany": 1,
+      "new Date\\(": 4
+    }
+  },
+  {
+    "path": "server\\middleware\\csrf.ts",
+    "lineCount": 23,
+    "signals": {}
+  },
+  {
+    "path": "server\\routes\\ai.ts",
+    "lineCount": 1382,
+    "signals": {
+      "new Date\\(": 3,
+      "catch \\{": 4,
+      "setTimeout": 2,
+      "req\\.query": 1,
+      "fetch\\(": 3,
+      "Number\\(": 5,
+      "req\\.body": 33
+    }
+  },
+  {
+    "path": "server\\routes\\auth.ts",
+    "lineCount": 237,
+    "signals": {
+      "new Date\\(": 4,
+      "\\$transaction": 2,
+      "findFirst": 1,
+      "findUnique": 1,
+      "deleteMany": 3,
+      "req\\.body": 16,
+      "req\\.params": 5
+    }
+  },
+  {
+    "path": "server\\routes\\billing.ts",
+    "lineCount": 121,
+    "signals": {
+      "req\\.body": 3
+    }
+  },
+  {
+    "path": "server\\routes\\finance.ts",
+    "lineCount": 870,
+    "signals": {
+      "new Date\\(": 2,
+      "setInterval": 1,
+      "findUnique": 1,
+      "req\\.query": 4,
+      "Number\\(": 3,
+      "req\\.body": 65,
+      "req\\.params": 42
+    }
+  },
+  {
+    "path": "server\\routes\\investment.ts",
+    "lineCount": 207,
+    "signals": {
+      "new Date\\(": 5,
+      "req\\.query": 4,
+      "fetch\\(": 1,
+      "Number\\(": 2,
+      "req\\.body": 20,
+      "req\\.params": 3
+    }
+  },
+  {
+    "path": "server\\routes\\subscription.ts",
+    "lineCount": 38,
+    "signals": {
+      "req\\.body": 7
+    }
+  },
+  {
+    "path": "server\\routes\\vault.ts",
+    "lineCount": 39,
+    "signals": {
+      "req\\.params": 2,
+      "req\\.body": 1
+    }
+  },
+  {
+    "path": "server\\services\\aiRouter.ts",
+    "lineCount": 42,
+    "signals": {}
+  },
+  {
+    "path": "server\\services\\audit.ts",
+    "lineCount": 39,
+    "signals": {
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "server\\services\\calibration.ts",
+    "lineCount": 57,
+    "signals": {
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "server\\services\\cards.ts",
+    "lineCount": 688,
+    "signals": {
+      "findUnique": 1,
+      "\\$transaction": 6,
+      "findFirst": 10,
+      "new Date\\(": 8
+    }
+  },
+  {
+    "path": "server\\services\\family.ts",
+    "lineCount": 124,
+    "signals": {
+      "findUnique": 3,
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "server\\services\\hitl.ts",
+    "lineCount": 364,
+    "signals": {
+      "findUnique": 4,
+      "\\$transaction": 4,
+      "updateMany": 3,
+      "new Date\\(": 3
+    }
+  },
+  {
+    "path": "server\\services\\insurance.ts",
+    "lineCount": 157,
+    "signals": {
+      "findFirst": 2,
+      "\\$transaction": 1,
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "server\\services\\investmentsModule.ts",
+    "lineCount": 434,
+    "signals": {
+      "findFirst": 1,
+      "\\$transaction": 3,
+      "new Date\\(": 8
+    }
+  },
+  {
+    "path": "server\\services\\ledger.ts",
+    "lineCount": 801,
+    "signals": {
+      "new Date\\(": 5,
+      "findUnique": 7,
+      "setTimeout": 1,
+      "findFirst": 13,
+      "\\$transaction": 5,
+      "updateMany": 1
+    }
+  },
+  {
+    "path": "server\\services\\loans.ts",
+    "lineCount": 217,
+    "signals": {
+      "findUnique": 2,
+      "new Date\\(": 1,
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "server\\services\\mail.ts",
+    "lineCount": 29,
+    "signals": {
+      "fetch\\(": 1
+    }
+  },
+  {
+    "path": "server\\services\\marketData.ts",
+    "lineCount": 92,
+    "signals": {
+      "findFirst": 1,
+      "new Date\\(": 5
+    }
+  },
+  {
+    "path": "server\\services\\payslip.ts",
+    "lineCount": 150,
+    "signals": {
+      "\\$transaction": 1,
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "server\\services\\planning.ts",
+    "lineCount": 128,
+    "signals": {
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "server\\services\\plans.ts",
+    "lineCount": 118,
+    "signals": {
+      "findUnique": 1
+    }
+  },
+  {
+    "path": "server\\services\\resources.ts",
+    "lineCount": 527,
+    "signals": {
+      "findUnique": 12,
+      "updateMany": 1,
+      "new Date\\(": 9,
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "server\\services\\snapshots.ts",
+    "lineCount": 76,
+    "signals": {
+      "findFirst": 1,
+      "\\$transaction": 1
+    }
+  },
+  {
+    "path": "server\\services\\splits.ts",
+    "lineCount": 218,
+    "signals": {
+      "findFirst": 1,
+      "\\$transaction": 2,
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "server\\services\\statementImport.ts",
+    "lineCount": 176,
+    "signals": {
+      "findUnique": 1,
+      "\\$transaction": 1,
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "server\\services\\subscription.ts",
+    "lineCount": 92,
+    "signals": {
+      "findUnique": 3,
+      "updateMany": 1,
+      "new Date\\(": 4
+    }
+  },
+  {
+    "path": "server\\services\\subscriptions.ts",
+    "lineCount": 491,
+    "signals": {
+      "findUnique": 1,
+      "\\$transaction": 3,
+      "findFirst": 3,
+      "new Date\\(": 10
+    }
+  },
+  {
+    "path": "server\\services\\trading.ts",
+    "lineCount": 137,
+    "signals": {
+      "findFirst": 1,
+      "\\$transaction": 1
+    }
+  },
+  {
+    "path": "server\\services\\transfers.ts",
+    "lineCount": 126,
+    "signals": {
+      "\\$transaction": 1,
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "server\\services\\users.ts",
+    "lineCount": 335,
+    "signals": {
+      "new Date\\(": 9,
+      "findUnique": 6,
+      "deleteMany": 15,
+      "findFirst": 6,
+      "\\$transaction": 4,
+      "updateMany": 1
+    }
+  },
+  {
+    "path": "server\\services\\vault.ts",
+    "lineCount": 96,
+    "signals": {
+      "catch \\{": 1,
+      "findUnique": 2
+    }
+  },
+  {
+    "path": "server\\services\\webauthn.ts",
+    "lineCount": 153,
+    "signals": {
+      "findUnique": 3,
+      "findFirst": 3,
+      "deleteMany": 1,
+      "new Date\\(": 6,
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "server\\types\\express.d.ts",
+    "lineCount": 10,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\ForgotPasswordPage.tsx",
+    "lineCount": 279,
+    "signals": {
+      "fetch\\(": 2,
+      "catch \\{": 2
+    }
+  },
+  {
+    "path": "src\\components\\LoginPage.tsx",
+    "lineCount": 152,
+    "signals": {
+      "catch \\{": 2
+    }
+  },
+  {
+    "path": "src\\components\\ResetPasswordPage.tsx",
+    "lineCount": 199,
+    "signals": {
+      "fetch\\(": 1
+    }
+  },
+  {
+    "path": "src\\components\\SignupPage.tsx",
+    "lineCount": 150,
+    "signals": {}
+  },
+  {
+    "path": "api\\[...path].ts",
+    "lineCount": 9,
+    "signals": {}
+  },
+  {
+    "path": "prisma.config.ts",
+    "lineCount": 10,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\NotificationCenter.tsx",
+    "lineCount": 200,
+    "signals": {
+      "catch \\{": 1
+    }
+  },
+  {
+    "path": "src\\lib\\aiService.ts",
+    "lineCount": 290,
+    "signals": {
+      "localStorage": 2,
+      "fetch\\(": 3,
+      "catch \\{": 2,
+      "new Date\\(": 2,
+      "Number\\(": 9
+    }
+  },
+  {
+    "path": "src\\services\\aiService.ts",
+    "lineCount": 131,
+    "signals": {
+      "fetch\\(": 3
+    }
+  },
+  {
+    "path": "src\\services\\api.ts",
+    "lineCount": 633,
+    "signals": {
+      "localStorage": 4,
+      "fetch\\(": 11,
+      "catch \\{": 7,
+      "setTimeout": 1
+    }
+  },
+  {
+    "path": "src\\services\\currencyService.ts",
+    "lineCount": 59,
+    "signals": {
+      "fetch\\(": 1,
+      "catch \\{": 1
+    }
+  },
+  {
+    "path": "src\\services\\hitl.ts",
+    "lineCount": 49,
+    "signals": {}
+  },
+  {
+    "path": "src\\services\\investmentService.ts",
+    "lineCount": 111,
+    "signals": {
+      "fetch\\(": 2,
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "src\\services\\mcpClient.ts",
+    "lineCount": 144,
+    "signals": {
+      "fetch\\(": 1,
+      "catch \\{": 1,
+      "setTimeout": 1
+    }
+  },
+  {
+    "path": "src\\services\\phase2Service.ts",
+    "lineCount": 86,
+    "signals": {}
+  },
+  {
+    "path": "src\\services\\phase4Service.ts",
+    "lineCount": 44,
+    "signals": {}
+  },
+  {
+    "path": "src\\store\\financeSlice.ts",
+    "lineCount": 190,
+    "signals": {}
+  },
+  {
+    "path": "src\\store\\index.ts",
+    "lineCount": 16,
+    "signals": {}
+  },
+  {
+    "path": "playwright.config.ts",
+    "lineCount": 57,
+    "signals": {}
+  },
+  {
+    "path": "scripts\\check-env-unique-keys.mjs",
+    "lineCount": 67,
+    "signals": {}
+  },
+  {
+    "path": "shared\\money.ts",
+    "lineCount": 104,
+    "signals": {
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "src\\App.tsx",
+    "lineCount": 567,
+    "signals": {
+      "localStorage": 3,
+      "setInterval": 1,
+      "catch \\{": 1,
+      "setTimeout": 4
+    }
+  },
+  {
+    "path": "src\\components\\AIInsightCard.tsx",
+    "lineCount": 96,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\AIInsightsPage.tsx",
+    "lineCount": 447,
+    "signals": {
+      "catch \\{": 3
+    }
+  },
+  {
+    "path": "src\\components\\AIOracle.tsx",
+    "lineCount": 625,
+    "signals": {
+      "localStorage": 3,
+      "catch \\{": 5,
+      "setTimeout": 2
+    }
+  },
+  {
+    "path": "src\\components\\AddInvestmentModal.tsx",
+    "lineCount": 351,
+    "signals": {
+      "setTimeout": 1,
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "src\\components\\ApprovalsPage.tsx",
+    "lineCount": 615,
+    "signals": {
+      "catch \\{": 2,
+      "new Date\\(": 2,
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "src\\components\\AuditLogPage.tsx",
+    "lineCount": 380,
+    "signals": {
+      "localStorage": 3,
+      "setInterval": 1,
+      "catch \\{": 1,
+      "new Date\\(": 6
+    }
+  },
+  {
+    "path": "src\\components\\BankAccountsPage.tsx",
+    "lineCount": 246,
+    "signals": {
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "src\\components\\BudgetsPage.tsx",
+    "lineCount": 211,
+    "signals": {
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "src\\components\\CarbonFootprintPage.tsx",
+    "lineCount": 228,
+    "signals": {
+      "Number\\(": 2,
+      "new Date\\(": 3
+    }
+  },
+  {
+    "path": "src\\components\\CashFlowForecast.tsx",
+    "lineCount": 152,
+    "signals": {
+      "Number\\(": 3
+    }
+  },
+  {
+    "path": "src\\components\\CategoriesPage.tsx",
+    "lineCount": 292,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\CommandPalette.tsx",
+    "lineCount": 255,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\Dashboard.tsx",
+    "lineCount": 408,
+    "signals": {
+      "Number\\(": 3,
+      "new Date\\(": 4
+    }
+  },
+  {
+    "path": "src\\components\\DeleteModal.tsx",
+    "lineCount": 149,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\DemoModeBanner.tsx",
+    "lineCount": 31,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\EnterpriseModulesPanel.tsx",
+    "lineCount": 90,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\ErrorBoundary.tsx",
+    "lineCount": 44,
+    "signals": {
+      "window\\.location": 1
+    }
+  },
+  {
+    "path": "src\\components\\FamilyPage.tsx",
+    "lineCount": 503,
+    "signals": {
+      "setTimeout": 1,
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "src\\components\\ForecastingPage.tsx",
+    "lineCount": 348,
+    "signals": {
+      "Number\\(": 6,
+      "new Date\\(": 3
+    }
+  },
+  {
+    "path": "src\\components\\HealthScorePage.tsx",
+    "lineCount": 197,
+    "signals": {
+      "Number\\(": 7,
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "src\\components\\HealthScoreVitals.tsx",
+    "lineCount": 126,
+    "signals": {
+      "Number\\(": 4
+    }
+  },
+  {
+    "path": "src\\components\\IncomeAnalyticsPage.tsx",
+    "lineCount": 568,
+    "signals": {
+      "Number\\(": 2,
+      "new Date\\(": 5
+    }
+  },
+  {
+    "path": "src\\components\\InfoPage.tsx",
+    "lineCount": 144,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\InvestmentPage.tsx",
+    "lineCount": 178,
+    "signals": {
+      "Number\\(": 1,
+      "new Date\\(": 3
+    }
+  },
+  {
+    "path": "src\\components\\LandingPage.tsx",
+    "lineCount": 36,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\LoansPage.tsx",
+    "lineCount": 282,
+    "signals": {
+      "Number\\(": 4,
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "src\\components\\ModuleAPanel.tsx",
+    "lineCount": 76,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\MonthlyReview.tsx",
+    "lineCount": 346,
+    "signals": {
+      "setTimeout": 1,
+      "new Date\\(": 3,
+      "Number\\(": 3
+    }
+  },
+  {
+    "path": "src\\components\\NetWorthHero.tsx",
+    "lineCount": 145,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\NetWorthPage.tsx",
+    "lineCount": 181,
+    "signals": {
+      "Number\\(": 5
+    }
+  },
+  {
+    "path": "src\\components\\PageStates.tsx",
+    "lineCount": 91,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\RecentTransactions.tsx",
+    "lineCount": 82,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\RecurringPage.tsx",
+    "lineCount": 174,
+    "signals": {
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "src\\components\\ReportBuilderPage.tsx",
+    "lineCount": 464,
+    "signals": {
+      "localStorage": 2,
+      "setTimeout": 1,
+      "catch \\{": 1,
+      "new Date\\(": 12,
+      "Number\\(": 3
+    }
+  },
+  {
+    "path": "src\\components\\SavingsGoals.tsx",
+    "lineCount": 83,
+    "signals": {
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "src\\components\\SavingsPage.tsx",
+    "lineCount": 277,
+    "signals": {
+      "Number\\(": 1,
+      "new Date\\(": 1
+    }
+  },
+  {
+    "path": "src\\components\\SettingsPage.tsx",
+    "lineCount": 201,
+    "signals": {
+      "setTimeout": 2
+    }
+  },
+  {
+    "path": "src\\components\\Sidebar.tsx",
+    "lineCount": 192,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\SmartAdd.tsx",
+    "lineCount": 495,
+    "signals": {
+      "catch \\{": 4,
+      "setTimeout": 4
+    }
+  },
+  {
+    "path": "src\\components\\SmartAddModal.tsx",
+    "lineCount": 751,
+    "signals": {
+      "setTimeout": 2,
+      "parseFloat\\(": 13,
+      "catch \\{": 6,
+      "new Date\\(": 10,
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "src\\components\\SpendingPulse.tsx",
+    "lineCount": 123,
+    "signals": {
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "src\\components\\SpendingTrends.tsx",
+    "lineCount": 226,
+    "signals": {
+      "Number\\(": 2,
+      "new Date\\(": 9
+    }
+  },
+  {
+    "path": "src\\components\\SubscriptionsModulePanel.tsx",
+    "lineCount": 87,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\TaxEnginePage.tsx",
+    "lineCount": 424,
+    "signals": {
+      "setTimeout": 1,
+      "new Date\\(": 3
+    }
+  },
+  {
+    "path": "src\\components\\TiltCard.tsx",
+    "lineCount": 70,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\Toast.tsx",
+    "lineCount": 83,
+    "signals": {
+      "setTimeout": 1
+    }
+  },
+  {
+    "path": "src\\components\\TopBar.tsx",
+    "lineCount": 162,
+    "signals": {}
+  },
+  {
+    "path": "src\\components\\TradingModulePanel.tsx",
+    "lineCount": 56,
+    "signals": {
+      "Number\\(": 1
+    }
+  },
+  {
+    "path": "src\\components\\TransactionsPage.tsx",
+    "lineCount": 345,
+    "signals": {
+      "new Date\\(": 2
+    }
+  },
+  {
+    "path": "src\\constants\\currencies.ts",
+    "lineCount": 15,
+    "signals": {}
+  },
+  {
+    "path": "src\\constants\\index.ts",
+    "lineCount": 24,
+    "signals": {}
+  },
+  {
+    "path": "src\\context\\FinanceContext.tsx",
+    "lineCount": 1986,
+    "signals": {
+      "setTimeout": 3,
+      "fetch\\(": 1,
+      "catch \\{": 3,
+      "new Date\\(": 22,
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "src\\lib\\demoAccounts.ts",
+    "lineCount": 38,
+    "signals": {}
+  },
+  {
+    "path": "src\\lib\\exportCsv.ts",
+    "lineCount": 66,
+    "signals": {}
+  },
+  {
+    "path": "src\\lib\\financeHelpers.ts",
+    "lineCount": 102,
+    "signals": {
+      "new Date\\(": 8
+    }
+  },
+  {
+    "path": "src\\lib\\money.node-test.ts",
+    "lineCount": 52,
+    "signals": {}
+  },
+  {
+    "path": "src\\lib\\money.ts",
+    "lineCount": 117,
+    "signals": {
+      "catch \\{": 2,
+      "Number\\(": 2
+    }
+  },
+  {
+    "path": "src\\lib\\speechRecognition.ts",
+    "lineCount": 60,
+    "signals": {}
+  },
+  {
+    "path": "src\\lib\\transactionParser.ts",
+    "lineCount": 547,
+    "signals": {
+      "parseFloat\\(": 10,
+      "new Date\\(": 11
+    }
+  },
+  {
+    "path": "src\\lib\\utils.ts",
+    "lineCount": 109,
+    "signals": {
+      "localStorage": 4,
+      "catch \\{": 4,
+      "new Date\\(": 2,
+      "Number\\(": 7
+    }
+  },
+  {
+    "path": "src\\main.tsx",
+    "lineCount": 24,
+    "signals": {
+      "window\\.location": 1
+    }
+  },
+  {
+    "path": "src\\speech-recognition.d.ts",
+    "lineCount": 35,
+    "signals": {}
+  },
+  {
+    "path": "src\\types.ts",
+    "lineCount": 310,
+    "signals": {}
+  },
+  {
+    "path": "src\\vite-env.d.ts",
+    "lineCount": 3,
+    "signals": {}
+  },
+  {
+    "path": "vite.config.ts",
+    "lineCount": 63,
+    "signals": {}
+  },
+  {
+    "path": "scripts\\build-plan-pdf.ts",
+    "lineCount": 327,
+    "signals": {}
+  },
+  {
+    "path": "scripts\\install-git-hooks.mjs",
+    "lineCount": 38,
+    "signals": {
+      "catch \\{": 1
+    }
+  },
+  {
+    "path": "scripts\\run-gitleaks-if-present.mjs",
+    "lineCount": 19,
+    "signals": {
+      "catch \\{": 1
+    }
+  },
+  {
+    "path": "scripts\\secrets-git-guard.mjs",
+    "lineCount": 51,
+    "signals": {
+      "catch \\{": 1
+    }
+  }
+]

@@ -1,0 +1,323 @@
+{
+  "version": 1,
+  "foundation": {
+    "strategy": "extend",
+    "existingAssets": [
+      "index.html",
+      "src/components/Sidebar.tsx",
+      "src/components/TopBar.tsx",
+      "src/index.css",
+      "public/favicon.ico",
+      "public/mask-icon.svg",
+      "public/apple-touch-icon.png",
+      "public/pwa-192x192.png",
+      "public/pwa-512x512.png"
+    ],
+    "assetActions": [
+      {
+        "asset": "index.html",
+        "action": "preserve",
+        "reason": "The browser title establishes Yugi Finance Tracker as the full product name."
+      },
+      {
+        "asset": "src/components/Sidebar.tsx",
+        "action": "evolve",
+        "reason": "Carry the visible YugiFinance name and wallet outline into a plain ink mark for the neutral rail."
+      },
+      {
+        "asset": "src/components/TopBar.tsx",
+        "action": "preserve",
+        "reason": "Smart Add is the existing name for assisted transaction entry."
+      },
+      {
+        "asset": "src/index.css",
+        "action": "evolve",
+        "reason": "Keep Inter and tabular figures. Move the established deep emerald to the focal chart series and use the sheet's neutral chrome."
+      },
+      {
+        "asset": "public/favicon.ico",
+        "action": "preserve",
+        "reason": "Existing browser icon, with a separate role from the shell mark."
+      },
+      {
+        "asset": "public/mask-icon.svg",
+        "action": "preserve",
+        "reason": "Existing pinned-tab icon."
+      },
+      {
+        "asset": "public/apple-touch-icon.png",
+        "action": "preserve",
+        "reason": "Existing Apple home-screen icon."
+      },
+      {
+        "asset": "public/pwa-192x192.png",
+        "action": "preserve",
+        "reason": "Existing 192px install icon."
+      },
+      {
+        "asset": "public/pwa-512x512.png",
+        "action": "preserve",
+        "reason": "Existing 512px install icon."
+      }
+    ],
+    "lockedDecisions": [
+      "Use YugiFinance in the workspace and Yugi Finance Tracker where the full name is needed.",
+      "Use the light Achromatic ledger foundation with neutral chrome, one near-black primary action and less than 1% colored pixels.",
+      "Use tabular numerals, aligned amounts, explicit currencies or units, visible chart scales and signs or labels alongside status color.",
+      "Preserve financial calculations, permissions and data behavior. Use supported values for previews and graphics.",
+      "Keep app motion tied to user actions or actual data changes, with immediate final states for reduced motion."
+    ],
+    "assumptions": [
+      "The rendered workspace name and browser title take precedence over the remix name in source metadata.",
+      "No user reference images were supplied.",
+      "The app-screen typography and surface rules govern this interface. Inter remains the interface face, monetary values use its tabular figures, and Geist Mono is reserved for IDs and keys. The original request for display type, atmospheric effects and scroll reveals gives way to the working ledger style."
+    ]
+  },
+  "creativeDirection": {
+    "summary": "Achromatic ledger with the brand hue on the main data element as its face. YugiFinance's deep emerald traces current-period cash flow against an ink-and-grey ledger.",
+    "traits": [
+      {
+        "quality": "Precise",
+        "boundary": "Keep currency, period and magnitude readable wherever an amount appears."
+      },
+      {
+        "quality": "Quiet",
+        "boundary": "Reserve strong weight for money and color for the focal data series or a compact status signal."
+      },
+      {
+        "quality": "Responsive",
+        "boundary": "Keep values legible and controls available while a state change settles."
+      }
+    ],
+    "productiveTension": "The ink rail and white surfaces stay quiet while the emerald cash-flow line and aligned money columns reveal what changed.",
+    "signatureDevice": {
+      "description": "The net-worth account tree. Assets and liabilities sit beneath the net-worth figure so users can read the result and trace it to their balances in one view.",
+      "status": "candidate",
+      "invariants": [
+        "Use the existing net-worth calculation and account hierarchy.",
+        "Right-align tabular amounts and carry the currency and liability sign through each level.",
+        "Keep account-group totals visible when the tree collapses on mobile.",
+        "Distinguish zero balances, unavailable amounts and empty groups. An empty group offers Add account."
+      ]
+    },
+    "restraint": "Use deep emerald for the current data series, with grey comparisons and compact semantic signals. Keep panels flat and charts legible with visible scales.",
+    "avoid": [
+      "Brand-colored chrome",
+      "Tinted KPI cards",
+      "Decorative 3D and shaders",
+      "Glass and gradients",
+      "Ambient glows",
+      "Sparklines on KPI values"
+    ]
+  },
+  "colorPalette": [
+    {
+      "name": "ground",
+      "value": "#f8f8f8",
+      "usage": "Page and desktop rail ground."
+    },
+    {
+      "name": "surface",
+      "value": "#ffffff",
+      "usage": "Cards, inputs, secondary buttons and floating sheet surfaces."
+    },
+    {
+      "name": "raised",
+      "value": "#eeeeee",
+      "usage": "Neutral hover and selected fills with text or neutral pill ink."
+    },
+    {
+      "name": "border",
+      "value": "#e6e6e6",
+      "usage": "Hairline card edges and rail boundary."
+    },
+    {
+      "name": "rule",
+      "value": "#f0f0f0",
+      "usage": "Ledger row dividers and faint chart gridlines."
+    },
+    {
+      "name": "control",
+      "value": "#d4d4d4",
+      "usage": "One-pixel control outlines, paired with a distinct ink focus indicator."
+    },
+    {
+      "name": "text",
+      "value": "#0a0a0a",
+      "usage": "Primary copy, amounts, labels on filled grey controls and accessible chart annotations."
+    },
+    {
+      "name": "muted",
+      "value": "#6b6b6b",
+      "usage": "Secondary copy, dates, zero balances and placeholders on white or the page ground. Use neutral pill ink on raised grey."
+    },
+    {
+      "name": "accent",
+      "value": "#141414",
+      "usage": "Near-black primary action, plain wallet mark and focus indicator."
+    },
+    {
+      "name": "positive",
+      "value": "#2e7d32",
+      "usage": "Compact favorable change signals and plus-signed income amounts on white."
+    },
+    {
+      "name": "negative",
+      "value": "#c4242a",
+      "usage": "Compact adverse change signals on white, with signs or labels that carry meaning."
+    },
+    {
+      "name": "warning",
+      "value": "#92400e",
+      "usage": "Short notices for amounts or commitments that need attention."
+    },
+    {
+      "name": "chart-1",
+      "value": "#141414",
+      "usage": "Neutral marks or series where the view calls for an ink baseline."
+    },
+    {
+      "name": "chart-2",
+      "value": "#8a8a8a",
+      "usage": "Comparison and post-cursor marks. Render their labels using text or muted."
+    },
+    {
+      "name": "chart-3",
+      "value": "#047857",
+      "usage": "Current-period cash-flow line and equivalent main data marks. Uses the verified deep emerald from src/index.css in place of the sheet blue for the chosen face."
+    },
+    {
+      "name": "pill-positive-bg",
+      "value": "#dcfae5",
+      "usage": "Background for compact positive states such as Goal reached."
+    },
+    {
+      "name": "pill-positive-ink",
+      "value": "#04250e",
+      "usage": "Positive pill text."
+    },
+    {
+      "name": "pill-negative-bg",
+      "value": "#ffedea",
+      "usage": "Background for compact adverse states such as Over budget."
+    },
+    {
+      "name": "pill-negative-ink",
+      "value": "#831c1e",
+      "usage": "Negative pill text."
+    },
+    {
+      "name": "pill-warning-bg",
+      "value": "#fffbeb",
+      "usage": "Background for compact attention states such as Due soon."
+    },
+    {
+      "name": "pill-warning-ink",
+      "value": "#92400e",
+      "usage": "Warning pill text."
+    },
+    {
+      "name": "pill-neutral-bg",
+      "value": "#eeeeee",
+      "usage": "Background for neutral states such as Scheduled."
+    },
+    {
+      "name": "pill-neutral-ink",
+      "value": "#3d3d3d",
+      "usage": "Neutral pill text and readable secondary text on raised grey."
+    }
+  ],
+  "typefaces": [
+    {
+      "family": "Inter",
+      "source": "Google Fonts, verified in src/index.css",
+      "roles": [
+        "Interface text, chart labels and tabular figures. Use 700 for monetary emphasis only."
+      ],
+      "weights": [
+        400,
+        500,
+        700
+      ]
+    },
+    {
+      "family": "Geist Mono",
+      "source": "Google Fonts",
+      "roles": [
+        "IDs and keys only"
+      ],
+      "weights": [
+        400
+      ]
+    }
+  ],
+  "interfaceDirection": "Use a 55px desktop icon rail on the page ground with a 1px edge, the plain wallet mark, 16px outline icons on a 40px pitch, 20px group rules and utilities at the bottom. Give icons tooltips and accessible names. Use an ink active icon and a 1px edge marker. On phones, use a bottom bar with up to five labeled destinations and keep secondary routes discoverable through a labeled navigation control. Keep the signed-in scope and YugiFinance name available in the shell. Use sparse density, 44px standard ledger rows, the sheet's 61px two-line recent-spending rows, and 36px base controls. Labels are sentence case at 12–14px in muted grey. Use positive, negative, warning and neutral pill pairs only where a state needs a label. Hover uses a neutral fill, focus an ink outline, and pressed and selected states a visible tonal or edge change. Disabled controls stay readable and overlays support Escape and focus return.",
+  "designTokens": {
+    "typeScale": {
+      "display": "24px",
+      "h1": "24px",
+      "h2": "16px",
+      "h3": "30px",
+      "body": "14px",
+      "small": "12px",
+      "label": "12px"
+    },
+    "radius": {
+      "scale": [
+        "6px",
+        "8px"
+      ],
+      "pill": "999px"
+    },
+    "spacing": {
+      "section": "24px",
+      "gutter": "12px",
+      "stack": "12px"
+    },
+    "buttons": {
+      "primary": "36px high with a #141414 fill, white label and 6px radius for Add transaction.",
+      "secondary": "36px high with a white surface fill, 1px #d4d4d4 control border, ink label and 999px radius. Use the sheet's #e5e5e5 grey on press."
+    },
+    "surfaces": "Off-white ground with flat white cards, 1px card edges and lighter row rules. No shadow at rest. Floating overlays may use a faint shadow as their edge treatment."
+  },
+  "imageDirection": {
+    "summary": "The interface uses financial data graphics and functional outline icons.",
+    "subjects": [
+      "Wallet mark",
+      "Cash-flow series",
+      "Account and budget data graphics"
+    ],
+    "treatment": "Render charts from supported financial values, with concise labels, accessible values and visible magnitude. Use the same plain outline treatment for the wallet mark and navigation icons.",
+    "avoid": [
+      "Stock photography",
+      "Illustration",
+      "Decorative backdrops",
+      "Invented account or merchant logos"
+    ]
+  },
+  "motionDirection": {
+    "summary": "Use an interruptible 180ms ease-out across the workspace, with a spring-like settle and immediate readable states under reduced motion.",
+    "principles": [
+      "Confirm press or selection by settling the control and its active marker together over 180ms within a 120–250ms range, with a strong ease-out.",
+      "Reveal transaction entry on activation by moving the drawer and its scrim together over 180ms within a 120–250ms range, with a strong ease-out and focus transfer.",
+      "Show the result of a filter or sort by repositioning rows with stable identities while their headers stay fixed over 180ms within a 120–250ms range, with a strong ease-out.",
+      "Explain a selected period or budget update by transitioning the chart marks and corresponding annotations together over 180ms within a 120–250ms range, with a strong ease-out and readable scale and values throughout."
+    ],
+    "avoid": [
+      "Page entrances",
+      "Scroll reveals",
+      "Magnetic movement",
+      "Perpetual effects",
+      "Animated metric count-ups"
+    ]
+  },
+  "voice": {
+    "summary": "Use everyday finance language and name the next action. Use labels such as Add transaction, Smart Add, Available to spend and Upcoming bills. Use states such as No transactions in this period, Due on the 28th and Over budget by ₹500 when the underlying data supports them.",
+    "avoid": [
+      "Generic Items or Records labels",
+      "Promotional claims",
+      "Vague success messages",
+      "Judgmental descriptions of spending"
+    ]
+  }
+}

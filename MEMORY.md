@@ -53,7 +53,6 @@ Auto-compacted. Read this before touching any file. Update after every change.
 - B3: HealthScorePage — "+2% vs last month" replaced with real delta computed from `transactions`
 - B4: ReportBuilderPage — all 4 widget types (bar/pie/line/table) render real recharts with real transaction data
 - B5: TaxEnginePage "Learn How" accordion shows numbered steps from AI `steps[]` array; Gemini prompt updated to return `steps`
-- B6: FamilyPage — "Share Code" button + invite code panel with clipboard copy; code = `FAM-${id.slice(-6)}`
 
 ### ⚠️ Known Accepted Trade-offs
 - ISSUE-009: TopBar.tsx DELETED (A1 done)

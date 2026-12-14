@@ -6,6 +6,7 @@ import { HttpError, OptimisticLockError } from "../lib/http.js";
 import { currencyCode, formatIsoDate, parseIsoDate, todayUtc } from "../lib/dates.js";
 import { fromDb, fromDbOpt, optionalMoney, positiveMoney } from "../lib/moneyInput.js";
 import { assertCanCreate } from "./plans.js";
+import { supersedeSnapshotsForBackdatedEdit } from "./snapshots.js";
 
 const MAX_TX = new Decimal("1000000");
 
@@ -232,45 +233,47 @@ export async function listTransactions(userId: string): Promise<TransactionDto[]
   return rows.map(presentTx);
 }
 
-export async function createTransaction(userId: string, input: Record<string, unknown>, idempotencyKey?: string): Promise<TransactionDto> {
-  const key = (idempotencyKey || (typeof input.idempotencyKey === "string" ? input.idempotencyKey : "")).slice(0, 64)
-    || crypto.randomUUID();
-  const existing = await db().transaction.findUnique({
+async function insertTransactionTx(tx: TxClient, userId: string, input: Record<string, unknown>, key: string): Promise<TransactionDto> {
+  const existing = await tx.transaction.findUnique({
     where: { userId_idempotencyKey: { userId, idempotencyKey: key } },
   });
   if (existing) return presentTx(existing);
+  const row = await prepareRow(tx, userId, input);
+  row.idempotencyKey = key;
+  if (!row.merchant) throw new HttpError(400, "merchant is required");
+  const saved = await tx.transaction.create({
+    data: {
+      id: row.id,
+      userId,
+      account: row.account,
+      amount: row.amount ? money(row.amount.toString(), 4) : null,
+      type: row.type,
+      category: row.category,
+      merchant: row.merchant,
+      legacyDate: row.legacyDate,
+      status: row.status,
+      currency: row.currency,
+      savingsGoalId: row.savingsGoalId,
+      aiTag: row.aiTag,
+      confidence: row.confidence ? money(row.confidence.toString(), 2) : null,
+      idempotencyKey: key,
+      transactionDate: row.transactionDate,
+    },
+  });
+  const stored = { ...row, amount: saved.amount, confidence: saved.confidence };
+  await applyBalance(tx, stored, 1);
+  await applyBudget(tx, stored, 1);
+  if (stored.savingsGoalId) await recalcGoal(tx, stored.savingsGoalId);
+  await postTransactionJournal(tx, userId, stored, null);
+  return presentTx(saved);
+}
+
+export async function createTransaction(userId: string, input: Record<string, unknown>, idempotencyKey?: string): Promise<TransactionDto> {
+  const key = (idempotencyKey || (typeof input.idempotencyKey === "string" ? input.idempotencyKey : "")).slice(0, 64)
+    || crypto.randomUUID();
   try {
     return await withRetry(() =>
-      db().$transaction(async (tx) => {
-        const row = await prepareRow(tx, userId, input);
-        row.idempotencyKey = key;
-        if (!row.merchant) throw new HttpError(400, "merchant is required");
-        const saved = await tx.transaction.create({
-          data: {
-            id: row.id,
-            userId,
-            account: row.account,
-            amount: row.amount ? money(row.amount.toString(), 4) : null,
-            type: row.type,
-            category: row.category,
-            merchant: row.merchant,
-            legacyDate: row.legacyDate,
-            status: row.status,
-            currency: row.currency,
-            savingsGoalId: row.savingsGoalId,
-            aiTag: row.aiTag,
-            confidence: row.confidence ? money(row.confidence.toString(), 2) : null,
-            idempotencyKey: key,
-            transactionDate: row.transactionDate,
-          },
-        });
-        const stored = { ...row, amount: saved.amount, confidence: saved.confidence };
-        await applyBalance(tx, stored, 1);
-        await applyBudget(tx, stored, 1);
-        if (stored.savingsGoalId) await recalcGoal(tx, stored.savingsGoalId);
-        await postTransactionJournal(tx, userId, stored, null);
-        return presentTx(saved);
-      }),
+      db().$transaction((tx) => insertTransactionTx(tx, userId, input, key)),
     );
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -279,6 +282,44 @@ export async function createTransaction(userId: string, input: Record<string, un
     }
     throw error;
   }
+}
+
+export interface StatementPostingRow {
+  transactionDate: string;
+  merchant: string;
+  amount: string;
+  type: string;
+  category?: string;
+  currency?: string;
+}
+
+export async function postStatementRowsTx(
+  tx: TxClient,
+  userId: string,
+  importId: string,
+  accountId: string,
+  rows: StatementPostingRow[],
+): Promise<number> {
+  let created = 0;
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    const key = `stmt:${importId}:${index}`.slice(0, 64);
+    const existing = await tx.transaction.findUnique({
+      where: { userId_idempotencyKey: { userId, idempotencyKey: key } },
+    });
+    if (existing) continue;
+    await insertTransactionTx(tx, userId, {
+      date: row.transactionDate,
+      merchant: row.merchant,
+      amount: row.amount,
+      type: row.type,
+      category: row.category,
+      currency: row.currency,
+      account: accountId,
+    }, key);
+    created += 1;
+  }
+  return created;
 }
 
 export async function updateTransaction(userId: string, id: string, input: Record<string, unknown>): Promise<TransactionDto> {
@@ -329,6 +370,16 @@ export async function updateTransaction(userId: string, id: string, input: Recor
       if (oldGoal) await recalcGoal(tx, oldGoal);
       if (saved.savingsGoalId && saved.savingsGoalId !== oldGoal) await recalcGoal(tx, saved.savingsGoalId);
       await postTransactionJournal(tx, userId, saved, null);
+      if (current.transactionDate && saved.transactionDate) {
+        await supersedeSnapshotsForBackdatedEdit(tx, userId, {
+          oldDate: current.transactionDate,
+          newDate: saved.transactionDate,
+          oldAmount: current.amount?.toString() ?? null,
+          oldType: current.type,
+          newAmount: saved.amount?.toString() ?? null,
+          newType: saved.type,
+        });
+      }
       return presentTx(saved);
     }),
   );
@@ -395,12 +446,23 @@ export async function recategoriseTransaction(userId: string, id: string, catego
       if (!current || current.userId !== userId) throw new HttpError(404, "Transaction not found");
       await applyBalance(tx, current, -1);
       await applyBudget(tx, current, -1);
+      const existingEntry = await tx.journalEntry.findFirst({
+        where: { userId, sourceType: "TRANSACTION", sourceId: id, reversalOf: null },
+      });
+      if (existingEntry) {
+        await tx.journalEntry.update({
+          where: { id: existingEntry.id },
+          data: { sourceTypeOrig: existingEntry.sourceType, sourceType: "TRANSACTION_SUPERSEDED", reversalOf: existingEntry.id },
+        });
+        await reverseEntry(tx, userId, existingEntry.id, id, `Superseded by recategorisation of ${id}`);
+      }
       const saved = await tx.transaction.update({
         where: { id },
         data: { category: category.trim(), aiTag: category.trim(), confidence: "1.00" },
       });
       await applyBalance(tx, saved, 1);
       await applyBudget(tx, saved, 1);
+      await postTransactionJournal(tx, userId, saved, null);
       return presentTx(saved);
     }),
   );
@@ -666,16 +728,47 @@ export async function getJournalEntry(userId: string, id: string): Promise<unkno
   };
 }
 
-export async function backfillJournalEntries(userId: string): Promise<{ created: number; skipped: number }> {
+export interface BackfillIssue {
+  id: string;
+  reason: "ZERO_OR_NULL_AMOUNT" | "UNKNOWN_TYPE" | "UNRESOLVED_DATE" | "POSTING_FAILED";
+  detail?: string;
+}
+
+export interface BackfillResult {
+  reportId: string;
+  processed: number;
+  created: number;
+  skipped: number;
+  failed: number;
+  issues: BackfillIssue[];
+  originalEntryCount: number;
+  verified: boolean;
+}
+
+function parseLegacyDate(value: string | null): Date | null {
+  if (!value) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export async function backfillJournalEntries(userId: string): Promise<BackfillResult> {
   const transactions = await db().transaction.findMany({
     where: { userId },
     orderBy: { transactionDate: "asc" },
   });
 
+  const issues: BackfillIssue[] = [];
   let created = 0;
   let skipped = 0;
+  let failed = 0;
 
   for (const row of transactions) {
+    if (row.status === "VOIDED" || row.status === "DELETED") {
+      skipped += 1;
+      continue;
+    }
+
     const existing = await db().journalEntry.findFirst({
       where: { userId, sourceType: "TRANSACTION", sourceId: row.id, reversalOf: null },
     });
@@ -684,22 +777,86 @@ export async function backfillJournalEntries(userId: string): Promise<{ created:
       continue;
     }
 
-    const txRow = {
-      id: row.id,
-      amount: row.amount,
-      type: row.type,
-      category: row.category,
-      account: row.account,
-      currency: row.currency,
-      transactionDate: row.transactionDate,
-      savingsGoalId: row.savingsGoalId,
-    };
+    const amountRaw = row.amount?.toString() ?? "";
+    if (!amountRaw || new Decimal(amountRaw).isZero()) {
+      issues.push({ id: row.id, reason: "ZERO_OR_NULL_AMOUNT" });
+      failed += 1;
+      continue;
+    }
 
-    await db().$transaction(async (tx) => {
-      await postTransactionJournal(tx, userId, txRow, null);
-    });
-    created += 1;
+    const type = (row.type || "").toLowerCase();
+    if (type !== "income" && type !== "expense") {
+      issues.push({ id: row.id, reason: "UNKNOWN_TYPE", detail: row.type ?? "null" });
+      failed += 1;
+      continue;
+    }
+
+    const entryDate = row.transactionDate ?? parseLegacyDate(row.legacyDate);
+    if (!entryDate) {
+      issues.push({ id: row.id, reason: "UNRESOLVED_DATE", detail: row.legacyDate ?? "null" });
+      failed += 1;
+      continue;
+    }
+
+    try {
+      await db().$transaction(async (tx) => {
+        await postTransactionJournal(tx, userId, {
+          id: row.id,
+          amount: row.amount,
+          type: row.type,
+          category: row.category,
+          account: row.account,
+          currency: row.currency,
+          transactionDate: entryDate,
+          savingsGoalId: row.savingsGoalId,
+        }, null);
+      });
+      created += 1;
+    } catch (error) {
+      issues.push({
+        id: row.id,
+        reason: "POSTING_FAILED",
+        detail: error instanceof Error ? error.message : String(error),
+      });
+      failed += 1;
+    }
   }
 
-  return { created, skipped };
+  const originalEntryCount = await db().journalEntry.count({
+    where: { userId, sourceType: "TRANSACTION", reversalOf: null },
+  });
+  const eligibleSourceCount = transactions.filter(
+    (row) => row.status !== "VOIDED" && row.status !== "DELETED",
+  ).length;
+  const verified = originalEntryCount >= eligibleSourceCount;
+  const reportId = `backfill_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+
+  await db().migrationReport.create({
+    data: {
+      id: reportId,
+      version: "1.2",
+      report: {
+        userId,
+        processed: transactions.length,
+        created,
+        skipped,
+        failed,
+        issues,
+        originalEntryCount,
+        eligibleSourceCount,
+        verified,
+      } as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  return {
+    reportId,
+    processed: transactions.length,
+    created,
+    skipped,
+    failed,
+    issues,
+    originalEntryCount,
+    verified,
+  };
 }

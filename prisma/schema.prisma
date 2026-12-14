@@ -237,10 +237,26 @@ model Transaction {
   @@schema("finance_app")
 }
 
+model FamilyAccount {
+  id             String             @id @db.VarChar(255)
+  ownerId        String             @map("owner_id") @db.VarChar(255)
+  name           String?            @db.VarChar(255)
+  members        Json?
+  sharedAccounts Json?              @map("shared_accounts")
+  sharedBudgets  Json?              @map("shared_budgets")
+  deleted        Boolean            @default(false)
+  deletedAt      DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([ownerId], map: "idx_family_accounts_owner_id")
+  @@map("family_accounts")
+  @@schema("finance_app")
+}
+
 model UserProfile {
   id          String  @id @db.VarChar(255)
   name        String? @db.VarChar(255)
   email       String? @db.VarChar(255)
+  familyId    String? @map("family_id") @db.VarChar(255)
   role        String? @db.VarChar(255)
   avatar      String? @db.Text
   timezone    String? @db.VarChar(64)
@@ -912,5 +928,144 @@ model MarketDataSnapshot {
 
   @@index([symbol], map: "idx_market_data_snapshots_symbol")
   @@map("market_data_snapshots")
+  @@schema("finance_app")
+}
+
+model Policy {
+  id                  String   @id @db.VarChar(255)
+  userId              String   @map("user_id") @db.VarChar(255)
+  kind                String   @db.VarChar(32)
+  insurer             String   @db.VarChar(160)
+  policyNumberVaultId String?  @map("policy_number_vault_id") @db.VarChar(255)
+  sumInsured          Decimal  @map("sum_insured") @db.Decimal(18, 4)
+  ncbPct              Decimal  @default(0) @map("ncb_pct") @db.Decimal(10, 4)
+  graceUntil          DateTime? @map("grace_until") @db.Timestamptz(6)
+  status              String   @default("ACTIVE") @db.VarChar(24)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_policies_user_id")
+  @@map("policies")
+  @@schema("finance_app")
+}
+
+model PolicyPremium {
+  id           String   @id @db.VarChar(255)
+  userId       String   @map("user_id") @db.VarChar(255)
+  policyId     String   @map("policy_id") @db.VarChar(255)
+  payer        String   @db.VarChar(16)
+  baseAmount   Decimal  @map("base_amount") @db.Decimal(18, 4)
+  gstRate      Decimal  @map("gst_rate") @db.Decimal(10, 4)
+  gstAmount    Decimal  @map("gst_amount") @db.Decimal(18, 4)
+  totalAmount  Decimal  @map("total_amount") @db.Decimal(18, 4)
+  eligible80D  Boolean  @map("eligible_80d")
+  paidAt       DateTime @map("paid_at") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, policyId], map: "idx_policy_premiums_user_policy")
+  @@map("policy_premiums")
+  @@schema("finance_app")
+}
+
+model Nominee {
+  id           String   @id @db.VarChar(255)
+  userId       String   @map("user_id") @db.VarChar(255)
+  assetType    String   @map("asset_type") @db.VarChar(24)
+  assetId      String   @map("asset_id") @db.VarChar(255)
+  nomineeName  String   @map("nominee_name") @db.VarChar(160)
+  relationship String   @db.VarChar(64)
+  sharePct     Decimal  @map("share_pct") @db.Decimal(10, 4)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, assetType, assetId], map: "idx_nominees_user_asset")
+  @@map("nominees")
+  @@schema("finance_app")
+}
+
+model CoverageLink {
+  id         String   @id @db.VarChar(255)
+  userId     String   @map("user_id") @db.VarChar(255)
+  policyId   String   @map("policy_id") @db.VarChar(255)
+  memberName String   @map("member_name") @db.VarChar(160)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, policyId], map: "idx_coverage_links_user_policy")
+  @@map("coverage_links")
+  @@schema("finance_app")
+}
+
+model LoanRateReset {
+  id          String   @id @db.VarChar(255)
+  userId      String   @map("user_id") @db.VarChar(255)
+  loanId      String   @map("loan_id") @db.VarChar(255)
+  newRatePct  Decimal  @map("new_rate_pct") @db.Decimal(9, 6)
+  effectiveAt DateTime @map("effective_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, loanId], map: "idx_loan_rate_resets_user_loan")
+  @@map("loan_rate_resets")
+  @@schema("finance_app")
+}
+
+model LoanPrepayment {
+  id        String   @id @db.VarChar(255)
+  userId    String   @map("user_id") @db.VarChar(255)
+  loanId    String   @map("loan_id") @db.VarChar(255)
+  amount    Decimal  @db.Decimal(18, 4)
+  paidAt    DateTime @map("paid_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, loanId], map: "idx_loan_prepayments_user_loan")
+  @@map("loan_prepayments")
+  @@schema("finance_app")
+}
+
+model TaxProfile {
+  id        String   @id @db.VarChar(255)
+  userId    String   @map("user_id") @db.VarChar(255)
+  fy        String   @db.VarChar(16)
+  regime    String   @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([userId, fy], map: "uq_tax_profiles_user_fy")
+  @@map("tax_profiles")
+  @@schema("finance_app")
+}
+
+model Goal {
+  id           String   @id @db.VarChar(255)
+  userId       String   @map("user_id") @db.VarChar(255)
+  name         String   @db.VarChar(160)
+  targetAmount Decimal  @map("target_amount") @db.Decimal(18, 4)
+  currency     String   @default("INR") @db.VarChar(10)
+  targetDate   DateTime @map("target_date") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "idx_goals_user_id")
+  @@map("goals")
+  @@schema("finance_app")
+}
+
+model GoalAssetLink {
+  id          String   @id @db.VarChar(255)
+  userId      String   @map("user_id") @db.VarChar(255)
+  goalId      String   @map("goal_id") @db.VarChar(255)
+  assetId     String   @map("asset_id") @db.VarChar(255)
+  linkedValue Decimal  @map("linked_value") @db.Decimal(18, 4)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, goalId], map: "idx_goal_asset_links_user_goal")
+  @@map("goal_asset_links")
+  @@schema("finance_app")
+}
+
+model FxRate {
+  id        String   @id @db.VarChar(255)
+  baseCcy   String   @map("base_ccy") @db.VarChar(10)
+  quoteCcy  String   @map("quote_ccy") @db.VarChar(10)
+  rate      Decimal  @db.Decimal(18, 6)
+  asOfDate  DateTime @map("as_of_date") @db.Timestamptz(6)
+
+  @@unique([baseCcy, quoteCcy, asOfDate], map: "uq_fx_rates_pair_date")
+  @@map("fx_rates")
   @@schema("finance_app")
 }

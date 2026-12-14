@@ -122,7 +122,7 @@ export async function loginUser(email: string, password: string): Promise<Sessio
   return issueSession(fresh);
 }
 
-function issueSession(user: { id: string; email: string | null; displayName: string | null; tokenVersion: number }): SessionBundle {
+async function issueSession(user: { id: string; email: string | null; displayName: string | null; tokenVersion: number }): Promise<SessionBundle> {
   const sessionUser = {
     uid: user.id,
     email: user.email || "",
@@ -133,7 +133,7 @@ function issueSession(user: { id: string; email: string | null; displayName: str
   const tokenHash = hashRefreshToken(opaqueToken);
   const now = new Date();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  void db().refreshSession.create({
+  await db().refreshSession.create({
     data: {
       id: crypto.randomUUID(),
       userId: user.id,
@@ -257,8 +257,6 @@ export async function purgeUser(userId: string): Promise<void> {
     prisma.bankAccount.deleteMany({ where: { userId } }),
     prisma.budget.deleteMany({ where: { userId } }),
     prisma.authenticator.deleteMany({ where: { userId } }),
-    prisma.familyInvitation.deleteMany({ where: { family: { ownerId: userId } } }),
-    prisma.familyAccount.deleteMany({ where: { ownerId: userId } }),
     prisma.incomeSource.deleteMany({ where: { userId } }),
     prisma.investment.deleteMany({ where: { userId } }),
     prisma.loan.deleteMany({ where: { userId } }),
@@ -290,9 +288,17 @@ async function ensureSeedAccount(
 ): Promise<void> {
   const existing = await db().appUser.findFirst({ where: { email } });
   if (existing) {
+    const salt = newSalt();
     await db().appUser.update({
       where: { id: existing.id },
-      data: { emailVerified: true, deleted: false, planTier },
+      data: {
+        emailVerified: true,
+        deleted: false,
+        planTier,
+        salt,
+        passwordHash: hashPassword(password, salt),
+        hashIterations: PASSWORD_ITERATIONS,
+      },
     });
     return;
   }

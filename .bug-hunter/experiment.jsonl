@@ -1,0 +1,1 @@
+{"type":"config","segment":0,"timestamp":1797226051200,"name":"bug-hunt-20261214","maxIterations":14,"metric":{"name":"bugs_confirmed","unit":"count","direction":"higher"}}

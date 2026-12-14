@@ -10,6 +10,13 @@ import { AddInvestmentModal } from './AddInvestmentModal';
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6'];
 const TYPE_ICONS: Record<string, React.ElementType> = { Stock: BarChart3, ETF: Landmark, Crypto: Coins, mutual_fund: TrendingUp };
 const TYPE_LABELS: Record<string, string> = { Stock: 'Stocks', ETF: 'ETFs', Crypto: 'Crypto', mutual_fund: 'Mutual Funds' };
+const STALE_PRICE_MS = 24 * 60 * 60 * 1000;
+
+function isStalePrice(lastUpdated?: string): boolean {
+  if (!lastUpdated) return true;
+  const ts = new Date(lastUpdated).getTime();
+  return Number.isNaN(ts) || Date.now() - ts > STALE_PRICE_MS;
+}
 
 export function InvestmentPage() {
   const { investments, addInvestment, deleteInvestment, updateInvestment, userProfile } = useFinance();
@@ -117,6 +124,14 @@ export function InvestmentPage() {
                       <span className="bg-slate-100 px-2 py-0.5 rounded-md font-medium">{inv.symbol}</span>
                       <span>{inv.quantity} units</span>
                       <span>{formatDate(inv.lastUpdated)}</span>
+                      {isStalePrice(inv.lastUpdated) && (
+                        <span
+                          className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md font-semibold"
+                          title="Price has not been refreshed in the last 24 hours"
+                        >
+                          Stale price
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -13,17 +13,16 @@ import * as snapshots from "../services/snapshots.js";
 import * as cards from "../services/cards.js";
 import * as subscriptions from "../services/subscriptions.js";
 import * as trading from "../services/trading.js";
+import * as insurance from "../services/insurance.js";
+import * as planning from "../services/planning.js";
+import * as calibration from "../services/calibration.js";
 import * as resources from "../services/resources.js";
 import * as loans from "../services/loans.js";
+import * as family from "../services/family.js";
 import * as audit from "../services/audit.js";
 import { dashboardSnapshot } from "../services/resources.js";
 import { db } from "../lib/prisma.js";
-import {
-  vaultSeal,
-  vaultUnseal,
-  vaultDelete,
-  vaultList,
-} from "../services/vault.js";
+import { vaultRouter } from "./vault.js";
 import {
   hitlCreate as hitlCreateService,
   hitlList as hitlListService,
@@ -144,7 +143,25 @@ router.get("/dashboard/snapshot", asyncHandler(async (req, res) => {
   res.json(await dashboardSnapshot(requireUser(req).uid));
 }));
 
-
+router.get("/family", asyncHandler(async (req, res) => res.json(await family.listFamilies(requireUser(req).uid))));
+router.get("/family/:id", asyncHandler(async (req, res) => res.json(await family.getFamily(requireUser(req).uid, assertId(req.params.id)))));
+router.post("/family", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  res.status(201).json(await family.createFamily(user.uid, String(req.body?.name || ""), String(req.body?.adminName || user.name)));
+}));
+router.put("/family/:id", asyncHandler(async (req, res) => {
+  res.json(await family.updateFamily(requireUser(req).uid, assertId(req.params.id), req.body || {}));
+}));
+router.delete("/family/:id", asyncHandler(async (req, res) => {
+  await family.deleteFamily(requireUser(req).uid, assertId(req.params.id));
+  res.status(204).end();
+}));
+router.post("/family/:id/members", asyncHandler(async (req, res) => {
+  res.json(await family.addFamilyMember(requireUser(req).uid, assertId(req.params.id), String(req.body?.name || ""), String(req.body?.role || "Member")));
+}));
+router.delete("/family/:id/members/:uid", asyncHandler(async (req, res) => {
+  res.json(await family.removeFamilyMember(requireUser(req).uid, assertId(req.params.id), assertId(req.params.uid, "uid")));
+}));
 
 router.get("/audit-logs", asyncHandler(async (req, res) => res.json(await audit.listAuditLogs(requireUser(req).uid))));
 router.post("/audit-logs", asyncHandler(async (req, res) => {
@@ -205,7 +222,11 @@ const mcpClients = new Map<string, { userId: string; res: import("express").Resp
 
 router.get("/journal", asyncHandler(async (req, res) => {
   const user = requireUser(req);
-  const limit = Math.min(Math.max(parseInt(String(req.query?.limit ?? "50"), 10), 1), 200);
+  const raw = req.query?.limit;
+  const limit = raw === undefined ? 50 : Number(raw);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+    throw new HttpError(400, "limit must be 1..200");
+  }
   const entries = await ledger.listJournalEntries(user.uid);
   res.json({ entries: entries.slice(0, limit) });
 }));
@@ -304,35 +325,21 @@ router.post("/mcp/message", asyncHandler(async (req, res) => {
   res.json({ jsonrpc: "2.0", id, result });
 }));
 
-// Vault routes - owner-scoped secret storage
-router.get("/vault/secrets", asyncHandler(async (req, res) => {
-  const user = requireUser(req);
-  const entries = await vaultList(user.uid);
-  res.json({ entries });
-}));
-
-router.post("/vault/secrets", asyncHandler(async (req, res) => {
-  const user = requireUser(req);
-  const body = z.object({
-    purpose: z.string().min(1).max(64),
-    plaintext: z.string().min(1),
-  }).parse(req.body);
-  const result = await vaultSeal(user.uid, body.purpose, body.plaintext);
-  res.status(201).json(result);
-}));
-
-router.delete("/vault/secrets/:id", asyncHandler(async (req, res) => {
-  const user = requireUser(req);
-  await vaultDelete(user.uid, assertId(req.params.id));
-  res.status(204).end();
-}));
+// Vault routes - owner-scoped secret storage. Mounted under both /api/vault and /api/finance/vault.
+router.use("/vault", vaultRouter);
 
 // HITL routes - owner-scoped human-in-the-loop proposals
 router.get("/hitl", asyncHandler(async (req, res) => {
   const user = requireUser(req);
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
   const entries = await hitlListService(user.uid, status);
-  res.json({ entries });
+  res.json({ actions: entries, entries });
+}));
+
+// AI model registry
+router.get(["/ai/models", "/hitl/ai/models"], asyncHandler(async (_req, res) => {
+  const models = await hitlGetAiModelsService();
+  res.json({ models });
 }));
 
 router.get("/hitl/:id", asyncHandler(async (req, res) => {
@@ -384,12 +391,6 @@ router.post("/hitl/:id/reject", asyncHandler(async (req, res) => {
   }).parse(req.body);
   const result = await hitlRejectService(user.uid, assertId(req.params.id), { reason: body.reason });
   res.json(result);
-}));
-
-// AI model registry
-router.get("/hitl/ai/models", asyncHandler(async (_req, res) => {
-  const models = await hitlGetAiModelsService();
-  res.json({ models });
 }));
 
 router.get("/imports", asyncHandler(async (req, res) => {
@@ -703,6 +704,17 @@ router.get("/subscriptions/:id/charges", asyncHandler(async (req, res) => {
   res.json(await subscriptions.listSubscriptionCharges(requireUser(req).uid, assertId(req.params.id)));
 }));
 
+router.post("/subscriptions/:id/charges", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    merchant: z.string().min(1).max(160).optional(),
+    amount: z.string().min(1),
+    currency: z.string().max(10).optional(),
+    chargeDate: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await subscriptions.recordSubscriptionCharge(user.uid, assertId(req.params.id), body));
+}));
+
 router.post("/upi/reverse", asyncHandler(async (req, res) => {
   const user = requireUser(req);
   const body = z.object({
@@ -781,6 +793,88 @@ router.post("/trades/:id/promote", asyncHandler(async (req, res) => {
   const user = requireUser(req);
   const days = Number(req.body?.nseTradingDaysObserved ?? 0);
   res.json(await trading.promoteTradePlanToHitl(user.uid, assertId(req.params.id), days));
+}));
+
+router.get("/policies", asyncHandler(async (req, res) => {
+  res.json(await insurance.listPolicies(requireUser(req).uid));
+}));
+
+router.post("/policies", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    kind: z.enum(["PERSONAL", "EMPLOYER_GROUP", "EMPLOYER_VOLUNTARY_TOPUP", "FAMILY_FLOATER", "MOTOR"]),
+    insurer: z.string().min(1).max(160),
+    policyNumber: z.string().max(120).optional(),
+    sumInsured: z.string().min(1),
+    ncbPct: z.string().optional(),
+  }).parse(req.body);
+  res.status(201).json(await insurance.createPolicy(user.uid, body));
+}));
+
+router.post("/policies/:id/premiums", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    payer: z.enum(["SELF", "EMPLOYER"]),
+    baseAmount: z.string().min(1),
+    paidAt: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await insurance.recordPolicyPremium(user.uid, assertId(req.params.id), body));
+}));
+
+router.post("/policies/:id/employer-exit", asyncHandler(async (req, res) => {
+  res.json(await insurance.simulateEmployerExit(requireUser(req).uid, assertId(req.params.id)));
+}));
+
+router.post("/nominees", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const body = z.object({
+    assetType: z.string().min(1).max(24),
+    assetId: z.string().min(1).max(255),
+    nomineeName: z.string().min(1).max(160),
+    relationship: z.string().min(1).max(64),
+    sharePct: z.string().min(1),
+  }).parse(req.body);
+  res.status(201).json(await insurance.addNominee(user.uid, body));
+}));
+
+router.get("/nominees/audit", asyncHandler(async (req, res) => {
+  res.json(await insurance.auditNominees(requireUser(req).uid));
+}));
+
+router.post("/planning/loan-reset", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { loanId, newRatePct, effectiveAt } = req.body || {};
+  res.status(201).json(await planning.recordLoanRateReset(user.uid, String(loanId), String(newRatePct), String(effectiveAt)));
+}));
+
+router.post("/planning/loan-prepayment", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { loanId, amount, paidAt } = req.body || {};
+  res.status(201).json(await planning.recordLoanPrepayment(user.uid, String(loanId), String(amount), String(paidAt)));
+}));
+
+router.post("/planning/tax-fy2627", asyncHandler(async (req, res) => {
+  res.json(planning.computeFy202627Tax(req.body));
+}));
+
+router.post("/planning/goal-sip", asyncHandler(async (req, res) => {
+  const { currentCost, inflationPct, years, expectedReturnPct } = req.body || {};
+  res.json(planning.computeInflationAdjustedGoal(String(currentCost), String(inflationPct), Number(years), String(expectedReturnPct)));
+}));
+
+router.post("/analytics/health-score", asyncHandler(async (req, res) => {
+  const { savingsRatePct, debtToIncomePct, emergencyMonths } = req.body || {};
+  res.json(calibration.computeFinancialHealthScore({
+    savingsRatePct: String(savingsRatePct ?? "0"),
+    debtToIncomePct: String(debtToIncomePct ?? "0"),
+    emergencyMonths: String(emergencyMonths ?? "0"),
+  }));
+}));
+
+router.post("/calibration/rules-freshness", asyncHandler(async (req, res) => {
+  const user = requireUser(req);
+  const { ruleDomain, lastVerifiedAt } = req.body || {};
+  res.json(await calibration.flagStaleRulesHitl(user.uid, String(ruleDomain || "TAX"), new Date(String(lastVerifiedAt || 0))));
 }));
 
 export const financeRouter = router;

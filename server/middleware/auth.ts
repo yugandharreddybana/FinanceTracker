@@ -37,9 +37,10 @@ async function rotateRefresh(refreshToken: string): Promise<RotatedSession | nul
   }
   const newToken = createOpaqueRefreshToken();
   const newTokenHash = hashRefreshToken(newToken);
-  await db().$transaction([
-    db().refreshSession.delete({ where: { id: session.id } }),
-    db().refreshSession.create({
+  const rotated = await db().$transaction(async (tx) => {
+    const consumed = await tx.refreshSession.deleteMany({ where: { id: session.id, tokenHash } });
+    if (consumed.count !== 1) return false;
+    await tx.refreshSession.create({
       data: {
         id: crypto.randomUUID(),
         userId: session.userId,
@@ -50,8 +51,10 @@ async function rotateRefresh(refreshToken: string): Promise<RotatedSession | nul
         lastActivityAt: now,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       },
-    }),
-  ]);
+    });
+    return true;
+  });
+  if (!rotated) return null;
   return {
     uid: user.id,
     email: user.email || session.email,

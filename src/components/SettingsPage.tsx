@@ -79,12 +79,10 @@ export function SettingsPage() {
               label="Dark mode"
               on={darkMode}
               onToggle={() => {
-                setDarkMode((d) => {
-                  const next = !d;
-                  document.documentElement.classList.toggle('dark', next);
-                  safeStorage.setItem('ft_dark', next ? '1' : '0');
-                  return next;
-                });
+                const next = !darkMode;
+                setDarkMode(next);
+                document.documentElement.classList.toggle('dark', next);
+                safeStorage.setItem('ft_dark', next ? '1' : '0');
               }}
             />
           </div>

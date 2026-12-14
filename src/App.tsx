@@ -31,6 +31,10 @@ const ReportBuilderPage = lazy(() => import('./components/ReportBuilderPage').th
 const AuditLogPage = lazy(() => import('./components/AuditLogPage').then(m => ({ default: m.AuditLogPage })));
 const FamilyPage = lazy(() => import('./components/FamilyPage').then(m => ({ default: m.FamilyPage })));
 const ApprovalsPage = lazy(() => import('./components/ApprovalsPage').then(m => ({ default: m.ApprovalsPage })));
+const ModuleAPanel = lazy(() => import('./components/ModuleAPanel').then(m => ({ default: m.ModuleAPanel })));
+const SubscriptionsModulePanel = lazy(() => import('./components/SubscriptionsModulePanel').then(m => ({ default: m.SubscriptionsModulePanel })));
+const TradingModulePanel = lazy(() => import('./components/TradingModulePanel').then(m => ({ default: m.TradingModulePanel })));
+const EnterpriseModulesPanel = lazy(() => import('./components/EnterpriseModulesPanel').then(m => ({ default: m.EnterpriseModulesPanel })));
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { DemoModeBanner } from './components/DemoModeBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -346,6 +350,14 @@ function MainApp() {
       case 'family': return <FamilyPage key="family" />;
       case 'settings': return <SettingsPage key="settings" />;
       case 'approvals': return <ApprovalsPage key="approvals" />;
+      case 'modules': return (
+        <div key="modules" className="space-y-6 p-4">
+          <ModuleAPanel />
+          <SubscriptionsModulePanel />
+          <TradingModulePanel />
+          <EnterpriseModulesPanel />
+        </div>
+      );
       default:
         // U12: Known empty/undefined tabs default to dashboard; truly unknown tabs show 404
         if (!activeTab || activeTab === 'dashboard') return <Dashboard key="dashboard" />;
