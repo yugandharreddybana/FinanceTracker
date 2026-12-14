@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "font-inter-variable",
+      "kind": "font",
+      "status": "ready",
+      "purpose": "Shared interface type for labels, chart annotations and tabular financial figures.",
+      "requirements": [
+        "Use upright weights 400, 500 and 700. Reserve 700 for monetary emphasis.",
+        "Verified TrueType signature and variable weight axis from 100 through 900.",
+        "Keep the accompanying license at public/fonts/inter/OFL.txt."
+      ],
+      "role": "font",
+      "sectionIds": [
+        "workspace-shell",
+        "overview-plan",
+        "overview-net-worth",
+        "overview-cash-flow",
+        "overview-bills",
+        "overview-recent",
+        "transactions-ledger",
+        "accounts-balances",
+        "budgets-plan",
+        "goals-progress",
+        "recurring-schedule",
+        "loans-overview",
+        "net-worth-history",
+        "investment-allocation",
+        "income-analysis",
+        "category-breakdown",
+        "monthly-review",
+        "forecasting-view",
+        "tax-view",
+        "reports-builder",
+        "health-view",
+        "carbon-view",
+        "insights-view",
+        "audit-view",
+        "family-view",
+        "approvals-view",
+        "settings-preferences"
+      ],
+      "source": {
+        "kind": "external",
+        "reference": "https://github.com/google/fonts/tree/main/ofl/inter",
+        "license": "SIL Open Font License 1.1, copyright 2020 The Inter Project Authors.",
+        "contentType": "application/octet-stream"
+      },
+      "destination": "public/fonts/inter/Inter-Variable.ttf"
+    },
+    {
+      "id": "font-geist-mono-variable",
+      "kind": "font",
+      "status": "ready",
+      "purpose": "Render IDs and keys when exposed in transaction or audit details.",
+      "requirements": [
+        "Use upright weight 400 for visible IDs and keys only.",
+        "Verified TrueType signature and variable weight axis from 100 through 900.",
+        "Keep the accompanying license at public/fonts/geistmono/OFL.txt."
+      ],
+      "role": "font",
+      "sectionIds": [
+        "transactions-ledger",
+        "audit-view"
+      ],
+      "source": {
+        "kind": "external",
+        "reference": "https://github.com/google/fonts/tree/main/ofl/geistmono",
+        "license": "SIL Open Font License 1.1, copyright 2024 The Geist Project Authors.",
+        "contentType": "application/octet-stream"
+      },
+      "destination": "public/fonts/geistmono/GeistMono-Variable.ttf"
+    }
+  ]
+}
