@@ -13,20 +13,19 @@ You are a senior full-stack engineer working on a production finance application
 | Layer | Tech | Location |
 |---|---|---|
 | Frontend | React + TypeScript (Vite) | `src/` |
-| Server | Node.js 22 + Express (TS) | `appServer.ts`, `server/`, `api/` |
+| Server | Node.js 22 + Express (TS) | `appServer.ts`, `server/` |
 | Database | PostgreSQL 16 + Prisma | `prisma/schema.prisma` |
 | Money | `decimal.js`, JSON decimal strings | `shared/money.ts` |
 | AI | NVIDIA NIM (`meta/llama-3.3-70b-instruct`) | `server/routes/ai.ts` |
 | Auth | JWT access/refresh cookies + double-submit CSRF | `server/routes/auth.ts` |
-| Deploy | Vercel or Railway | `vercel.json`, `Dockerfile`, `railway.json` |
+| Deploy | Railway or Docker only (no Vercel) | `Dockerfile`, `railway.json`, `docker-compose.yml` |
 
 ## Repository layout
 src/ — React SPA (components, services, context, lib, types.ts)
 server/ — Express routes, services, middleware. Finance routes use Prisma, not a proxy.
 shared/money.ts — decimal.js helpers for server and browser
 prisma/ — schema and SQL migrations (`NUMERIC(18,4)` money, `NUMERIC(9,6)` rates, `NUMERIC(18,6)` quantities, `NUMERIC(3,2)` confidence)
-api/[...path].ts — Vercel serverless entry exporting the Express app
-appServer.ts — local/Railway process on port 3000, Vite middleware in development
+appServer.ts — local/Railway/Docker process on port 3000, Vite middleware in development
 
 text
 
@@ -127,7 +126,8 @@ Never hardcode any URL, key, or secret. Always use `process.env.*`.
 
 ## Never Do
 - Never read `node_modules/`, `dist/`, `target/`, `package-lock.json`, or lock files
-- Never modify `vercel.json`, `railway.json`, or `.env` files unless explicitly instructed
+- Never modify `railway.json` or `.env` files unless explicitly instructed
+- Never add Vercel config (`vercel.json`, `api/` serverless adapters) or re-enable Vercel deploys
 - Never introduce a new npm package without stating why the existing stack cannot handle it
 - Never generate mock/dummy data in production code paths
 - Never leave a `console.log` in committed code (only `console.error` for caught errors in Express)

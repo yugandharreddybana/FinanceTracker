@@ -17,8 +17,8 @@ Sub-Phase 1.1 numeric rules stay in force. Sub-Phase 1.2 (journal tables) is not
 | `backend/src/main/java/**` | deleted after the ports below |
 | `backend/src/main/resources/db/migration/V1`–`V15` | `prisma/schema.prisma` final shape + `prisma/migrations/20251212180000_init` |
 | Flyway partial indexes, checks, audit rules, `vector` | `prisma/sql/constraints.sql` appended to the init migration |
-| Vercel `packages/frontend/vercel.json` | root `vercel.json` + `api/[...path].ts` |
-| Railway `server/` and `backend/` services | root `Dockerfile`, `railway.json` |
+| Vercel `packages/frontend/vercel.json` / root `vercel.json` / `api/[...path].ts` | **removed** — no Vercel deployment target |
+| Railway `server/` and `backend/` services | root `Dockerfile`, `railway.json`, `docker-compose.yml` (single Node 22 server) |
 
 ## Environment variables
 
@@ -126,6 +126,7 @@ Plan gates match `PlanLimitsConfig`: FREE cannot create loans, recurring payment
 - `packages/frontend/` (moved to `src/`)
 - standalone `server/package.json`, `server/index.ts`, Redis client, Java proxy helpers
 - `db_inspector.mjs` and `db_migrator.mjs` (they contained a live database URL and must not ship)
+- `vercel.json` and `api/[...path].ts` (Vercel serverless adapter — deploy via Railway/Docker only)
 
 ## Not in this change
 

@@ -51,7 +51,7 @@ cp .env.example .env
 
 **Never commit `.env`, `.env.local`, or backups.** After `npm install`, a Git `pre-commit` hook is installed (`scripts/secrets-git-guard.mjs`) that blocks accidental `git add -f .env*` (excluding `.env.example`). Re-install anytime with `npm run git-hooks:install`.
 
-**CI:** [`.github/workflows/secrets.yml`](.github/workflows/secrets.yml) runs **Gitleaks** + **TruffleHog** on every PR/push to `main` and weekly on a schedule. **[Dependabot](.github/dependabot.yml)** opens weekly update PRs for npm (root, `packages/frontend`, `server`), Maven (`backend/`), and GitHub Actions.
+**CI:** [`.github/workflows/secrets.yml`](.github/workflows/secrets.yml) runs **Gitleaks** + **TruffleHog** on every PR/push to `main` and weekly on a schedule. **[Dependabot](.github/dependabot.yml)** opens weekly update PRs for root npm and GitHub Actions.
 
 **Locally:** Install the [Gitleaks CLI](https://github.com/gitleaks/gitleaks#installing), then run `npm run secrets:scan`.
 
@@ -75,17 +75,21 @@ App and API: http://localhost:3000
 
 ## Deployment
 
+Deploy as a **single Node 22 process** (Express + static `dist/`) with PostgreSQL 16. This repository does **not** use Vercel.
+
 ### Railway
 
 1. Create a Railway project from this repository and add PostgreSQL 16
 2. Set `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CSRF_SECRET`, and `KEY_ENCRYPTION_SECRET`
-3. Start command is `npx prisma migrate deploy && npm start` (port `$PORT`, bound to `0.0.0.0`)
+3. Start command is `npx prisma migrate deploy && npm start` (port `$PORT`, bound to `0.0.0.0`) — see `railway.json`
 
-### Vercel
+### Docker
 
-1. Import this repository
-2. `vercel.json` builds the Vite app and routes `/api/*` to `api/[...path].ts`
-3. Set the same secrets as Railway, plus `DATABASE_URL`
+```bash
+docker compose up -d   # PostgreSQL 16 + pgvector
+docker build -t finance-tracker .
+docker run --env-file .env -p 3000:3000 finance-tracker
+```
 
 ## AI Features
 
